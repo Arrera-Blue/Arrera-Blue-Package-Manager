@@ -50,3 +50,54 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - **Actions** :
   1. Passer la version de `2026.1.10` à **`2026.1.11`**.
   2. Mettre à jour le `%changelog` dans `abpm.spec` et recompiler le paquet sur le Copr `arrera-software/arrera-blue`.
+
+
+---
+
+# Relecture complète du 14/12/2026
+
+> **Note sur la partie CachyOS ci-dessus :** le code correspondant est présent (suppression hors ligne, protection du noyau, libellés). Blue Lynx n'installe plus CachyOS depuis sa version -6. Cocher ces points, ou retirer tout le support si CachyOS est abandonné.
+
+🔴 grave · 🟠 important · 🟡 qualité. **[testé]** = reproduit avec le vrai `archive_backend.cpp` dans un faux dossier personnel, **[lu]** = vu dans le code seulement.
+
+## 🔴 À corriger en premier
+- [ ] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé]
+  - **Où :** `src/archive/archive_backend.cpp`, `install()` et `parse_archive_filename()`
+  - **Problème :** le nom d'application calculé est `..`, donc `fs::remove_all("~/Applications/..")` supprime tout `~`. En mode `--system`, la cible devient `/opt`.
+  - **Correctif :** n'accepter que `^[a-z0-9][a-z0-9._+ -]*$`, refuser `.` et `..`, et vérifier que le chemin final est bien sous `apps_dir` avant tout `remove_all`. Même contrôle pour les AppImage.
+- [ ] **Une archive peut écrire n'importe où** [testé : chemin absolu et lien symbolique]
+  - **Où :** `extract_archive()`
+  - **Problème :** `dest_dir / "/etc/x"` donne `/etc/x`, et `ARCHIVE_EXTRACT_SECURE_SYMLINKS` manque. Avec `pkexec ... --system`, l'écriture se fait en root.
+  - **Correctif :** retirer les `/` de tête, ajouter `ARCHIVE_EXTRACT_SECURE_SYMLINKS` (et contrôler les liens physiques), refuser les entrées qui sortent du dossier. Ne pas utiliser `SECURE_NOABSOLUTEPATHS` tel quel : le code passe lui-même des chemins absolus.
+- [ ] **Une archive remplace des commandes du système** [testé avec `ls` et `sudo`]
+  - **Problème :** chaque binaire trouvé obtient un lien dans `~/.local/bin` ou `/usr/local/bin`, en supprimant l'existant. Les `.desktop` de `/usr/share/applications` sont aussi écrasés, puis supprimés à la désinstallation.
+  - **Correctif :** lier seulement le binaire principal, refuser si le nom existe déjà dans le `PATH` ou n'appartient pas à abpm. En mode système, utiliser `/usr/local/share/applications`.
+- [ ] **Injection shell en root** [lu]
+  - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
+  - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.
+  - **Correctif :** `posix_spawn`/`execvp` avec un tableau d'arguments, plus validation (`^[A-Za-z0-9_.:@-]+$`).
+- [ ] **Une AppImage est exécutée en root** [lu]
+  - **Où :** `src/appimage/appimage_backend.cpp:187-203`
+  - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.
+  - **Correctif :** lire le squashfs sans exécuter le fichier (`unsquashfs -o`), ou l'exécuter sous un utilisateur sans droits ; `mkdtemp` pour le dossier.
+
+## 🟠 Important [lu, sauf mention]
+- [ ] **Les mises à jour automatiques n'existent pas** : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché. Livrer `.timer` et `.service` avec le preset systemd, ou retirer l'option.
+- [ ] `config` : un utilisateur écrit dans `~/.config` mais relit `/etc/abpm/abpm.conf` en premier.
+- [ ] **Paquets introuvables ignorés** : avec un nom valide et un nom inexistant, libdnf5 résout une transaction partielle [testé sur libdnf5]. `install()` ne regarde que `transaction.empty()`. Contrôler aussi `transaction.get_problems()` et le résultat de `transaction.run()`.
+- [ ] **Version Fedora** : `get_fedora_base_version()` lit `REDHAT_*` dans `os-release`, sinon « 44 » en dur. Utiliser le `releasever` de libdnf5. **À faire avant** de nettoyer `os-release` dans `arrera-branding`, et avant Fedora 45.
+- [ ] `repokey_import` accepte toute clé GPG sans demander. Afficher l'empreinte et demander confirmation hors mode `-y`.
+- [ ] Mise à jour globale : sans droits root, la partie DNF échoue mais le message final reste vague. Séparer DNF (root) et Flatpak (utilisateur).
+- [ ] `abpm update a.b` : tout nom avec un point part vers Flatpak, donc `python3.14` n'est jamais mis à jour par DNF.
+- [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
+- [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
+- [ ] Extraction : les erreurs en cours de lecture sont ignorées, une archive abîmée peut être annoncée comme installée.
+- [ ] `abpm clean` renvoie toujours 0, même en échec.
+
+## 🟡 Qualité
+- [ ] Revoir `abpm-aliases.sh` : remplacer `dnf` et `flatpak` par des alias qui échouent casse la documentation Fedora et l'habitude des utilisateurs. Préférer un message d'information.
+- [ ] Options inconnues traitées comme des noms de paquets (`--foo`). Les refuser, et accepter `--`.
+- [ ] Numéro de version répété dans `CMakeLists.txt`, `cli_parser.cpp`, `logger.cpp`, `discover_backend.cpp` et le spec : le générer depuis CMake.
+- [ ] Ajouter `LICENSE` et `%license`.
+- [ ] `bluid_local.sh` : faute de nom, pas de shebang.
+- [ ] Ajouter des tests, au minimum sur l'analyse des noms, l'extraction et les manifestes, et une CI.

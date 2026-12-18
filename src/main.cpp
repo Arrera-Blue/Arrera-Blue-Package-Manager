@@ -681,7 +681,7 @@ int main(int argc, char* argv[]) {
                 }
             }
             if (!flatpak_to_remove.empty()) {
-                flatpak_ok = FlatpakBackend::remove(flatpak_to_remove);
+                flatpak_ok = FlatpakBackend::remove(flatpak_to_remove, options.scope);
                 if (flatpak_ok && !ProgressEmitter::is_enabled()) {
                     Logger::success("Applications Flatpak désinstallées avec succès !");
                 }

@@ -94,12 +94,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Où :** `src/appimage/appimage_backend.cpp`, `install()`
   - **Problème :** le lien `bin_dir/<app>` et le lanceur `<app>.desktop` existants sont remplacés sans vérification.
   - **Corrigé :** mêmes règles que pour les archives grâce à `integration.hpp`, lanceurs dans `/usr/local/share/applications` en mode système, chemin `Exec=` entre guillemets (noms avec espace).
-  - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
+  - [x] Recompiler tout le projet avec ce correctif (compilation réussie le 18/12/2026).
 - [x] **Injection shell en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
   - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.
   - **Corrigé :** plus aucun shell dans `repo_backend.cpp` (`process.hpp`), identifiants, noms Copr et adresses contrôlés par `include/abpm/core/validation.hpp`. Les jokers (`fed*`), qui contournaient la protection des dépôts, et les dépôts inconnus sont refusés. Contrôles testés, syntaxe vérifiée.
-  - [ ] Recompiler tout le projet (étapes AppImage comprises), dans le terminal système.
+  - [x] Recompiler tout le projet, étapes AppImage comprises (compilation réussie le 18/12/2026).
   - [ ] Tester en machine virtuelle `repo enable`, `disable` et `add` (Copr, adresse, fichier local).
   - [ ] Groupes Copr : une adresse `/coprs/g/<groupe>/<projet>/` est lue comme `g/<groupe>`.
 - [x] **Une AppImage est exécutée en root** [lu] (corrigé le 18/12/2026)
@@ -107,7 +107,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.
   - **Corrigé :** lecture avec `unsquashfs` (nouvelle dépendance `squashfs-tools`), lancé sans shell par `include/abpm/core/process.hpp`, dossier `mkdtemp`, et seuls de vrais PNG/SVG situés dans l'image sont copiés. Vérifié : position de l'image sur une vraie AppImage, icône par défaut sans image.
   - [ ] Tester l'extraction d'une vraie icône avec `unsquashfs` installé.
-  - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
+  - [x] Recompiler tout le projet avec ce correctif (compilation réussie le 18/12/2026).
   - Limite : les AppImage de type 1 (anciennes) ou sans SquashFS ont l'icône par défaut.
 
 ## 🟠 Important [lu, sauf mention]
@@ -122,9 +122,11 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
 - [ ] `abpm clean` renvoie toujours 0, même en échec. Une commande inconnue aussi.
-- [ ] **Flatpak utilisateur jamais mis à jour** : `check` les affiche, mais `FlatpakBackend::update()` ne traite que l'installation système.
-- [ ] **`remove --user` peut supprimer la version système d'un Flatpak** : `FlatpakBackend::remove()` ne reçoit pas la portée et essaie les deux installations.
-- [ ] Branche Flatpak `stable` codée en dur dans `install()` et `find_installed_ref()` : les applications d'une autre branche (`beta`...) ne peuvent pas être gérées.
+- [x] **Flatpak utilisateur jamais mis à jour** : `update()` traite maintenant l'installation système puis l'installation utilisateur (code du 18/12/2026, syntaxe vérifiée).
+  - [ ] Recompiler, puis tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
+- [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
+- [x] Branche Flatpak `stable` codée en dur : la vraie branche est utilisée à la désinstallation ; à l'installation, `stable` est préférée, sinon la branche disponible.
+- [ ] `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.
 - [ ] `install --tar --progress` mêle des lignes `[INFO]` colorées au flux `PROGRESS:` lu par Blue Hub.

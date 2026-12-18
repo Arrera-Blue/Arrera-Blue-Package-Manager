@@ -212,118 +212,138 @@ std::vector<UpdateInfo> FlatpakBackend::check_updates() {
     return updates;
 }
 
-bool FlatpakBackend::update(const std::vector<std::string>& target_apps) {
-    ProgressEmitter::emit(0, "Initialisation de la mise à jour Flatpak...");
+namespace {
 
-    g_autoptr(GError) err = nullptr;
-    g_autoptr(FlatpakInstallation) inst = flatpak_installation_new_system(nullptr, &err);
-    if (!inst) {
-        std::string err_msg = std::string("Erreur d'accès à Flatpak : ") + (err ? err->message : "inconnue");
-        ProgressEmitter::emit_error(err_msg);
-        Logger::error(err_msg);
-        return false;
-    }
+// Part de la barre de progression réservée à une transaction
+struct ProgressRange {
+    int start;
+    int span;
+};
 
-    ProgressEmitter::emit(10, "Recherche des mises à jour Flatpak...");
-    // Récupérer les paquets à mettre à jour
+struct UpdateResult {
+    bool ok{true};
+    size_t matched{0}; // mises à jour retenues
+};
+
+// Met à jour une installation Flatpak (système ou utilisateur)
+UpdateResult update_installation(FlatpakInstallation* inst, const std::string& label,
+                                 const std::vector<std::string>& target_apps, ProgressRange range) {
+    UpdateResult result;
+
+    auto fail = [&](const std::string& msg) {
+        ProgressEmitter::emit_error(msg);
+        if (!ProgressEmitter::is_enabled()) Logger::error(msg);
+        result.ok = false;
+        return result;
+    };
+
     g_autoptr(GError) refs_err = nullptr;
     g_autoptr(GPtrArray) refs = flatpak_installation_list_installed_refs_for_update(inst, nullptr, &refs_err);
-    if (!refs || refs->len == 0) {
-        if (!ProgressEmitter::is_enabled()) {
-            Logger::success("Toutes les applications Flatpak sont déjà à jour !");
-        }
-        ProgressEmitter::emit(100, "Toutes les applications Flatpak sont déjà à jour");
-        return true;
+    if (!refs) {
+        return fail("Recherche des mises à jour Flatpak (" + label + ") impossible : " + (refs_err ? refs_err->message : "inconnue"));
     }
+    if (refs->len == 0) return result;
 
     g_autoptr(GError) tx_err = nullptr;
     g_autoptr(FlatpakTransaction) tx = flatpak_transaction_new_for_installation(inst, nullptr, &tx_err);
     if (!tx) {
-        std::string err_msg = std::string("Impossible d'initialiser la transaction Flatpak : ") + (tx_err ? tx_err->message : "");
-        ProgressEmitter::emit_error(err_msg);
-        Logger::error(err_msg);
-        return false;
+        return fail("Impossible d'initialiser la transaction Flatpak (" + label + ") : " + (tx_err ? tx_err->message : "inconnue"));
+    }
+    // Une application utilisateur peut dépendre d'un runtime installé au niveau système
+    if (flatpak_installation_get_is_user(inst)) {
+        flatpak_transaction_add_default_dependency_sources(tx);
     }
 
-    ProgressEmitter::emit(15, "Préparation de la transaction Flatpak...");
-
-    // Si des cibles sont spécifiées, filtrer les refs correspondantes
-    size_t matched_count = 0;
     for (guint i = 0; i < refs->len; ++i) {
         auto* ref = FLATPAK_INSTALLED_REF(g_ptr_array_index(refs, i));
         const char* formatted_ref = flatpak_ref_format_ref_cached(FLATPAK_REF(ref));
         const char* name = flatpak_ref_get_name(FLATPAK_REF(ref));
         if (!formatted_ref) continue;
 
+        // Si des cibles sont spécifiées, ne garder que les refs correspondantes
         if (!target_apps.empty()) {
-            bool matches = false;
-            for (const auto& target : target_apps) {
-                if (name && (target == name || std::string(name).ends_with("." + target) || target == formatted_ref)) {
-                    matches = true;
-                    break;
-                }
-            }
+            bool matches = std::any_of(target_apps.begin(), target_apps.end(), [&](const std::string& target) {
+                return name && (target == name || std::string(name).ends_with("." + target) || target == formatted_ref);
+            });
             if (!matches) continue;
         }
 
         g_autoptr(GError) add_err = nullptr;
-        if (!flatpak_transaction_add_update(tx, formatted_ref, nullptr, nullptr, &add_err)) {
-            if (add_err && !ProgressEmitter::is_enabled()) {
-                Logger::warning(std::string("Impossible d'ajouter ") + formatted_ref + " : " + add_err->message);
-            }
-        } else {
-            matched_count++;
+        if (flatpak_transaction_add_update(tx, formatted_ref, nullptr, nullptr, &add_err)) {
+            result.matched++;
+        } else if (add_err && !ProgressEmitter::is_enabled()) {
+            Logger::warning(std::string("Impossible d'ajouter ") + formatted_ref + " : " + add_err->message);
         }
     }
 
-    if (!target_apps.empty() && matched_count == 0) {
-        std::string err_msg = "Aucune mise à jour disponible pour les applications Flatpak spécifiées.";
-        ProgressEmitter::emit_error(err_msg);
-        if (!ProgressEmitter::is_enabled()) {
-            Logger::error(err_msg);
-        }
-        return false;
-    }
-
-    if (flatpak_transaction_is_empty(tx)) {
-        if (!ProgressEmitter::is_enabled()) {
-            Logger::success("Aucune mise à jour requise pour Flatpak.");
-        }
-        ProgressEmitter::emit(100, "Aucune mise à jour requise pour Flatpak");
-        return true;
-    }
+    if (flatpak_transaction_is_empty(tx)) return result;
 
     // Afficher chaque opération en cours et brancher le suivi de progression
-    g_signal_connect(tx, "new-operation", G_CALLBACK(+[](FlatpakTransaction*, FlatpakTransactionOperation* op, FlatpakTransactionProgress* progress, gpointer) {
+    g_signal_connect(tx, "new-operation", G_CALLBACK(+[](FlatpakTransaction*, FlatpakTransactionOperation* op, FlatpakTransactionProgress* progress, gpointer data) {
         const char* r = flatpak_transaction_operation_get_ref(op);
         if (!ProgressEmitter::is_enabled()) {
             Logger::info(std::string("Mise à jour en cours : ") + (r ? r : ""));
         }
         if (progress) {
             flatpak_transaction_progress_set_update_frequency(progress, 250);
-            g_signal_connect(progress, "changed", G_CALLBACK(+[](FlatpakTransactionProgress* p, gpointer) {
-                if (ProgressEmitter::is_enabled()) {
-                    int p_val = flatpak_transaction_progress_get_progress(p);
-                    // Progression de 15% à 95%
-                    int global_pct = 15 + static_cast<int>(p_val * 0.80);
-                    char* status = flatpak_transaction_progress_get_status(p);
-                    std::string msg = (status && strlen(status) > 0) ? status : "Mise à jour Flatpak en cours...";
-                    g_free(status);
-                    ProgressEmitter::emit(global_pct, msg);
-                }
-            }), nullptr);
+            g_signal_connect(progress, "changed", G_CALLBACK(+[](FlatpakTransactionProgress* p, gpointer range_data) {
+                if (!ProgressEmitter::is_enabled()) return;
+                const auto* r = static_cast<const ProgressRange*>(range_data);
+                int pct = r->start + flatpak_transaction_progress_get_progress(p) * r->span / 100;
+                char* status = flatpak_transaction_progress_get_status(p);
+                std::string msg = (status && strlen(status) > 0) ? status : "Mise à jour Flatpak en cours...";
+                g_free(status);
+                ProgressEmitter::emit(pct, msg);
+            }), data);
         }
-    }), nullptr);
+    }), &range);
 
     if (!ProgressEmitter::is_enabled()) {
-        Logger::info("Exécution de la transaction Flatpak...");
+        Logger::info("Exécution de la transaction Flatpak (" + label + ")...");
     }
     g_autoptr(GError) run_err = nullptr;
     if (!flatpak_transaction_run(tx, nullptr, &run_err)) {
-        std::string err_msg = std::string("Échec de la transaction Flatpak : ") + (run_err ? run_err->message : "");
+        return fail("Échec de la transaction Flatpak (" + label + ") : " + (run_err ? run_err->message : "inconnue"));
+    }
+    return result;
+}
+
+} // anonymous namespace
+
+bool FlatpakBackend::update(const std::vector<std::string>& target_apps) {
+    ProgressEmitter::emit(0, "Initialisation de la mise à jour Flatpak...");
+
+    g_autoptr(GError) err_sys = nullptr;
+    g_autoptr(FlatpakInstallation) sys_inst = flatpak_installation_new_system(nullptr, &err_sys);
+    g_autoptr(GError) err_user = nullptr;
+    g_autoptr(FlatpakInstallation) user_inst = flatpak_installation_new_user(nullptr, &err_user);
+    if (!sys_inst && !user_inst) {
+        std::string err_msg = std::string("Erreur d'accès à Flatpak : ") + (err_sys ? err_sys->message : "inconnue");
         ProgressEmitter::emit_error(err_msg);
-        Logger::error(err_msg);
+        if (!ProgressEmitter::is_enabled()) Logger::error(err_msg);
         return false;
+    }
+
+    ProgressEmitter::emit(10, "Recherche des mises à jour Flatpak...");
+    UpdateResult sys_result;
+    UpdateResult user_result;
+    if (sys_inst) sys_result = update_installation(sys_inst, "système", target_apps, {15, 40});
+    if (user_inst) user_result = update_installation(user_inst, "utilisateur", target_apps, {55, 40});
+
+    if (!sys_result.ok || !user_result.ok) return false;
+
+    if (sys_result.matched + user_result.matched == 0) {
+        if (!target_apps.empty()) {
+            std::string err_msg = "Aucune mise à jour disponible pour les applications Flatpak spécifiées.";
+            ProgressEmitter::emit_error(err_msg);
+            if (!ProgressEmitter::is_enabled()) Logger::error(err_msg);
+            return false;
+        }
+        if (!ProgressEmitter::is_enabled()) {
+            Logger::success("Toutes les applications Flatpak sont déjà à jour !");
+        }
+        ProgressEmitter::emit(100, "Toutes les applications Flatpak sont déjà à jour");
+        return true;
     }
 
     ProgressEmitter::emit(100, "Mises à jour Flatpak appliquées avec succès");
@@ -353,12 +373,16 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
         }
         PackageInfo chosen = candidates[0];
         std::string needle = to_lower(app_name);
+        bool has_match = false;
         for (const auto& c : candidates) {
             std::string lower_id = to_lower(c.id);
-            if (lower_id == needle || lower_id.ends_with("." + needle)) {
+            if (lower_id != needle && !lower_id.ends_with("." + needle)) continue;
+            // À nom égal, préférer la branche stable (search() range la branche dans version)
+            if (!has_match || c.version == "stable") {
                 chosen = c;
-                break;
+                has_match = true;
             }
+            if (c.version == "stable") break;
         }
         chosen_apps.push_back(chosen);
     }
@@ -414,7 +438,8 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
     // Formater et ajouter les refs
     const char* default_arch = flatpak_get_default_arch();
     for (const auto& app : chosen_apps) {
-        std::string full_ref = "app/" + app.id + "/" + (default_arch ? default_arch : "x86_64") + "/stable";
+        std::string full_ref = "app/" + app.id + "/" + (default_arch ? default_arch : "x86_64") + "/" +
+                               (app.version.empty() ? "stable" : app.version);
         g_autoptr(GError) add_err = nullptr;
         if (!flatpak_transaction_add_install(tx, app.origin.c_str(), full_ref.c_str(), nullptr, &add_err)) {
             std::string err_msg = std::string("Erreur préparation Flatpak pour " + app.id + " : ") + (add_err ? add_err->message : "inconnue");
@@ -465,19 +490,44 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
     return true;
 }
 
+// Cherche une application dans une installation et renvoie sa ref complète (branche réelle comprise)
+static std::string find_ref_in_installation(FlatpakInstallation* inst, const std::string& needle) {
+    if (!inst) return "";
+    g_autoptr(GError) err = nullptr;
+    g_autoptr(GPtrArray) refs = flatpak_installation_list_installed_refs_by_kind(
+        inst, FLATPAK_REF_KIND_APP, nullptr, &err);
+    if (!refs) return "";
+
+    for (guint i = 0; i < refs->len; ++i) {
+        auto* ref = FLATPAK_INSTALLED_REF(g_ptr_array_index(refs, i));
+        const char* raw_id = flatpak_ref_get_name(FLATPAK_REF(ref));
+        const char* raw_name = flatpak_installed_ref_get_appdata_name(ref);
+        const char* formatted = flatpak_ref_format_ref_cached(FLATPAK_REF(ref));
+        if (!raw_id || !formatted) continue;
+
+        std::string id = to_lower(raw_id);
+        if (id == needle || id.ends_with("." + needle) ||
+            (raw_name && to_lower(raw_name) == needle) || to_lower(formatted) == needle) {
+            return formatted;
+        }
+    }
+    return "";
+}
+
 std::string FlatpakBackend::find_installed_ref(std::string_view name_or_id, cli::ScopeFilter scope) {
-    auto installed = list_installed();
     std::string needle = to_lower(name_or_id);
 
-    for (const auto& app : installed) {
-        if (scope == cli::ScopeFilter::USER && app.origin != "user") continue;
-        if (scope == cli::ScopeFilter::SYSTEM && app.origin != "system") continue;
-
-        if (to_lower(app.id) == needle || to_lower(app.name) == needle ||
-            to_lower(app.id).ends_with("." + needle)) {
-            const char* arch = app.arch.empty() ? flatpak_get_default_arch() : app.arch.c_str();
-            return "app/" + app.id + "/" + (arch ? arch : "x86_64") + "/stable";
-        }
+    // L'espace utilisateur est prioritaire, comme pour les archives et AppImages
+    if (scope != cli::ScopeFilter::SYSTEM) {
+        g_autoptr(GError) err = nullptr;
+        g_autoptr(FlatpakInstallation) inst = flatpak_installation_new_user(nullptr, &err);
+        std::string ref = find_ref_in_installation(inst, needle);
+        if (!ref.empty()) return ref;
+    }
+    if (scope != cli::ScopeFilter::USER) {
+        g_autoptr(GError) err = nullptr;
+        g_autoptr(FlatpakInstallation) inst = flatpak_installation_new_system(nullptr, &err);
+        return find_ref_in_installation(inst, needle);
     }
     return "";
 }
@@ -505,28 +555,52 @@ bool FlatpakBackend::is_system_ref(std::string_view name_or_id) {
     return false;
 }
 
-bool FlatpakBackend::remove(const std::vector<std::string>& formatted_refs) {
+bool FlatpakBackend::remove(const std::vector<std::string>& formatted_refs, cli::ScopeFilter scope) {
     if (formatted_refs.empty()) return true;
 
-    bool any_success = false;
+    g_autoptr(GError) err_user = nullptr;
+    g_autoptr(FlatpakInstallation) user_inst = flatpak_installation_new_user(nullptr, &err_user);
+    g_autoptr(GError) err_sys = nullptr;
+    g_autoptr(FlatpakInstallation) sys_inst = flatpak_installation_new_system(nullptr, &err_sys);
 
-    auto try_remove_from_inst = [&](FlatpakInstallation* inst, const std::string& label) -> bool {
-        if (!inst) return false;
+    auto fail = [](const std::string& msg) {
+        ProgressEmitter::emit_error(msg);
+        if (!ProgressEmitter::is_enabled()) Logger::error(msg);
+        return false;
+    };
+
+    // Répartir chaque application dans une seule installation : utilisateur d'abord, sinon système
+    std::vector<std::string> user_refs;
+    std::vector<std::string> sys_refs;
+    bool all_ok = true;
+    for (const auto& ref : formatted_refs) {
+        std::string needle = to_lower(ref);
+        if (scope != cli::ScopeFilter::SYSTEM && !find_ref_in_installation(user_inst, needle).empty()) {
+            user_refs.push_back(ref);
+        } else if (scope != cli::ScopeFilter::USER && !find_ref_in_installation(sys_inst, needle).empty()) {
+            sys_refs.push_back(ref);
+        } else {
+            all_ok = fail("Application Flatpak introuvable dans la portée demandée : " + ref);
+        }
+    }
+
+    auto remove_from_inst = [&](FlatpakInstallation* inst, const std::vector<std::string>& refs, const std::string& label) -> bool {
+        if (refs.empty()) return true;
+
         g_autoptr(GError) tx_err = nullptr;
         g_autoptr(FlatpakTransaction) tx = flatpak_transaction_new_for_installation(inst, nullptr, &tx_err);
-        if (!tx) return false;
+        if (!tx) {
+            return fail("Impossible d'initialiser la transaction Flatpak (" + label + ") : " + (tx_err ? tx_err->message : "inconnue"));
+        }
 
-        bool added_any = false;
-        for (const auto& ref : formatted_refs) {
+        bool added_all = true;
+        for (const auto& ref : refs) {
             g_autoptr(GError) add_err = nullptr;
-            if (flatpak_transaction_add_uninstall(tx, ref.c_str(), &add_err)) {
-                added_any = true;
+            if (!flatpak_transaction_add_uninstall(tx, ref.c_str(), &add_err)) {
+                added_all = fail("Impossible de désinstaller " + ref + " : " + (add_err ? add_err->message : "inconnue"));
             }
         }
-
-        if (!added_any || flatpak_transaction_is_empty(tx)) {
-            return false;
-        }
+        if (flatpak_transaction_is_empty(tx)) return false;
 
         g_signal_connect(tx, "new-operation", G_CALLBACK(+[](FlatpakTransaction*, FlatpakTransactionOperation* op, FlatpakTransactionProgress*, gpointer) {
             const char* r = flatpak_transaction_operation_get_ref(op);
@@ -535,36 +609,22 @@ bool FlatpakBackend::remove(const std::vector<std::string>& formatted_refs) {
             }
         }), nullptr);
 
+        ProgressEmitter::emit(50, "Suppression des applications Flatpak (" + label + ")...");
         if (!ProgressEmitter::is_enabled()) {
             Logger::info("Suppression des applications Flatpak (" + label + ")...");
         }
         g_autoptr(GError) run_err = nullptr;
         if (!flatpak_transaction_run(tx, nullptr, &run_err)) {
-            std::string msg = std::string("Échec de la désinstallation Flatpak (") + label + ") : " + (run_err ? run_err->message : "erreur");
-            ProgressEmitter::emit_error(msg);
-            if (!ProgressEmitter::is_enabled()) {
-                Logger::error(msg);
-            }
-            return false;
+            return fail("Échec de la désinstallation Flatpak (" + label + ") : " + (run_err ? run_err->message : "erreur"));
         }
-        return true;
+        return added_all;
     };
 
-    // 1. Essayer d'abord l'espace utilisateur
-    g_autoptr(GError) err_user = nullptr;
-    g_autoptr(FlatpakInstallation) user_inst = flatpak_installation_new_user(nullptr, &err_user);
-    if (try_remove_from_inst(user_inst, "user")) {
-        any_success = true;
-    }
+    all_ok = remove_from_inst(user_inst, user_refs, "utilisateur") && all_ok;
+    all_ok = remove_from_inst(sys_inst, sys_refs, "système") && all_ok;
 
-    // 2. Essayer l'espace système
-    g_autoptr(GError) err_sys = nullptr;
-    g_autoptr(FlatpakInstallation) sys_inst = flatpak_installation_new_system(nullptr, &err_sys);
-    if (try_remove_from_inst(sys_inst, "système")) {
-        any_success = true;
-    }
-
-    return any_success;
+    if (all_ok) ProgressEmitter::emit(100, "Applications Flatpak désinstallées avec succès");
+    return all_ok;
 }
 
 } // namespace abpm::flatpak

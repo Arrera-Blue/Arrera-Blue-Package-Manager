@@ -18,7 +18,7 @@ public:
     static bool install(const std::vector<std::string>& app_names, bool assumeyes);
     static std::string find_installed_ref(std::string_view name_or_id, cli::ScopeFilter scope = cli::ScopeFilter::AUTO);
     static bool is_system_ref(std::string_view name_or_id);
-    static bool remove(const std::vector<std::string>& formatted_refs);
+    static bool remove(const std::vector<std::string>& formatted_refs, cli::ScopeFilter scope = cli::ScopeFilter::AUTO);
 };
 
 } // namespace abpm::flatpak

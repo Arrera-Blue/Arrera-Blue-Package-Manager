@@ -95,10 +95,13 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Problème :** le lien `bin_dir/<app>` et le lanceur `<app>.desktop` existants sont remplacés sans vérification.
   - **Corrigé :** mêmes règles que pour les archives grâce à `integration.hpp`, lanceurs dans `/usr/local/share/applications` en mode système, chemin `Exec=` entre guillemets (noms avec espace).
   - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
-- [ ] **(Prochaine étape) Injection shell en root** [lu]
+- [x] **Injection shell en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
   - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.
-  - **Correctif :** `posix_spawn`/`execvp` avec un tableau d'arguments, plus validation (`^[A-Za-z0-9_.:@-]+$`).
+  - **Corrigé :** plus aucun shell dans `repo_backend.cpp` (`process.hpp`), identifiants, noms Copr et adresses contrôlés par `include/abpm/core/validation.hpp`. Les jokers (`fed*`), qui contournaient la protection des dépôts, et les dépôts inconnus sont refusés. Contrôles testés, syntaxe vérifiée.
+  - [ ] Recompiler tout le projet (étapes AppImage comprises), dans le terminal système.
+  - [ ] Tester en machine virtuelle `repo enable`, `disable` et `add` (Copr, adresse, fichier local).
+  - [ ] Groupes Copr : une adresse `/coprs/g/<groupe>/<projet>/` est lue comme `g/<groupe>`.
 - [x] **Une AppImage est exécutée en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/appimage/appimage_backend.cpp:187-203`
   - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.

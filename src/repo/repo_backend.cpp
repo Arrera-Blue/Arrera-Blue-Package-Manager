@@ -1,6 +1,8 @@
 #include "abpm/repo/repo_backend.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/categorizer.hpp"
+#include "abpm/core/process.hpp"
+#include "abpm/core/validation.hpp"
 
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/repo/repo_sack.hpp>
@@ -16,6 +18,7 @@
 #include <unistd.h>
 #include <cctype>
 #include <fstream>
+#include <filesystem>
 #include <sys/utsname.h>
 
 namespace abpm::repo {
@@ -151,6 +154,11 @@ void RepoBackend::print_terminal_repos(const std::vector<RepoItem>& repos) {
 }
 
 bool RepoBackend::enable_repo(const std::string& repo_id) {
+    if (!core::is_valid_repo_id(repo_id)) {
+        Logger::error("Identifiant de dépôt invalide : '" + repo_id + "'.");
+        return false;
+    }
+
     if (geteuid() != 0) {
         Logger::warning("L'activation d'un dépôt nécessite les privilèges administrateur (root).");
         Logger::info("Relancez avec sudo ou pkexec : 'sudo abpm repo enable " + repo_id + "'");
@@ -160,18 +168,21 @@ bool RepoBackend::enable_repo(const std::string& repo_id) {
     auto repos = list_repos();
     auto it = std::find_if(repos.begin(), repos.end(), [&](const RepoItem& r) { return r.id == repo_id; });
 
-    bool is_flatpak = (it != repos.end() && it->type == "flatpak");
+    if (it == repos.end()) {
+        Logger::error("Dépôt '" + repo_id + "' introuvable. Consultez 'abpm repo list'.");
+        return false;
+    }
+
+    bool is_flatpak = (it->type == "flatpak");
 
     if (is_flatpak) {
-        std::string cmd = "flatpak remote-modify --enable \"" + repo_id + "\"";
-        int ret = std::system(cmd.c_str());
+        int ret = core::run_process({"flatpak", "remote-modify", "--enable", repo_id});
         if (ret == 0) {
             Logger::success("Dépôt Flatpak '" + repo_id + "' activé avec succès !");
             return true;
         }
     } else {
-        std::string cmd = "dnf config-manager enable \"" + repo_id + "\"";
-        int ret = std::system(cmd.c_str());
+        int ret = core::run_process({"dnf", "config-manager", "enable", repo_id});
         if (ret == 0) {
             Logger::success("Dépôt RPM '" + repo_id + "' activé avec succès !");
             return true;
@@ -183,6 +194,11 @@ bool RepoBackend::enable_repo(const std::string& repo_id) {
 }
 
 bool RepoBackend::disable_repo(const std::string& repo_id) {
+    if (!core::is_valid_repo_id(repo_id)) {
+        Logger::error("Identifiant de dépôt invalide : '" + repo_id + "'.");
+        return false;
+    }
+
     if (is_protected(repo_id)) {
         Logger::error("Le dépôt '" + repo_id + "' est indispensable au système Arrera Blue et ne peut pas être désactivé.");
         return false;
@@ -197,18 +213,21 @@ bool RepoBackend::disable_repo(const std::string& repo_id) {
     auto repos = list_repos();
     auto it = std::find_if(repos.begin(), repos.end(), [&](const RepoItem& r) { return r.id == repo_id; });
 
-    bool is_flatpak = (it != repos.end() && it->type == "flatpak");
+    if (it == repos.end()) {
+        Logger::error("Dépôt '" + repo_id + "' introuvable. Consultez 'abpm repo list'.");
+        return false;
+    }
+
+    bool is_flatpak = (it->type == "flatpak");
 
     if (is_flatpak) {
-        std::string cmd = "flatpak remote-modify --disable \"" + repo_id + "\"";
-        int ret = std::system(cmd.c_str());
+        int ret = core::run_process({"flatpak", "remote-modify", "--disable", repo_id});
         if (ret == 0) {
             Logger::success("Dépôt Flatpak '" + repo_id + "' désactivé avec succès !");
             return true;
         }
     } else {
-        std::string cmd = "dnf config-manager disable \"" + repo_id + "\"";
-        int ret = std::system(cmd.c_str());
+        int ret = core::run_process({"dnf", "config-manager", "disable", repo_id});
         if (ret == 0) {
             Logger::success("Dépôt RPM '" + repo_id + "' désactivé avec succès !");
             return true;
@@ -345,6 +364,11 @@ bool RepoBackend::add_repo(const std::string& url_or_file) {
     // CAS 1 : C'EST UN DÉPÔT COPR
     // =========================================================================
     if (copr.is_copr) {
+        if (!core::is_valid_copr_owner(copr.owner) || !core::is_valid_copr_project(copr.project)) {
+            Logger::error("Nom de dépôt Copr invalide : '" + copr.owner + "/" + copr.project + "'.");
+            return false;
+        }
+
         std::string copr_full = copr.owner + "/" + copr.project;
         std::string fedora_ver = get_fedora_base_version();
         std::string arch = get_system_arch();
@@ -354,8 +378,7 @@ bool RepoBackend::add_repo(const std::string& url_or_file) {
         Logger::info("Ciblage de la version du socle : Fedora " + fedora_ver + " (" + chroot + ")...");
 
         // 1. Tenter via dnf copr enable avec le chroot Fedora correspondant
-        std::string cmd = "dnf -y copr enable \"" + copr_full + "\" \"" + chroot + "\"";
-        int ret = std::system(cmd.c_str());
+        int ret = core::run_process({"dnf", "-y", "copr", "enable", copr_full, chroot});
         if (ret == 0) {
             Logger::success("Dépôt Copr '" + copr_full + "' activé avec succès pour Fedora " + fedora_ver + " !");
             return true;
@@ -367,8 +390,7 @@ bool RepoBackend::add_repo(const std::string& url_or_file) {
         std::string repo_url = "https://copr.fedorainfracloud.org/coprs/" + copr.owner + "/" + copr.project +
                                "/repo/fedora-" + fedora_ver + "/" + repo_filename;
 
-        std::string fallback_cmd = "dnf config-manager addrepo --from-repofile=\"" + repo_url + "\" --overwrite";
-        ret = std::system(fallback_cmd.c_str());
+        ret = core::run_process({"dnf", "config-manager", "addrepo", "--from-repofile=" + repo_url, "--overwrite"});
         if (ret == 0) {
             Logger::success("Dépôt Copr '" + copr_full + "' configuré avec succès depuis " + repo_url + " !");
             return true;
@@ -381,9 +403,20 @@ bool RepoBackend::add_repo(const std::string& url_or_file) {
     // =========================================================================
     // CAS 2 : C'EST UN FICHIER .REPO CLASSIQUE OU UNE URL
     // =========================================================================
-    Logger::info("Ajout du dépôt RPM depuis : " + url_or_file + "...");
-    std::string cmd = "dnf config-manager addrepo --from-repofile=\"" + url_or_file + "\" --overwrite";
-    int ret = std::system(cmd.c_str());
+    std::string source = url_or_file;
+    if (!core::is_valid_repo_url(source)) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(source, ec)) {
+            Logger::error("Ni une adresse http(s) valide, ni un fichier existant : '" + source + "'.");
+            return false;
+        }
+        source = std::filesystem::absolute(source).string();
+    } else if (source.starts_with("http://")) {
+        Logger::warning("Adresse non chiffrée (http) : préférez https si le dépôt le propose.");
+    }
+
+    Logger::info("Ajout du dépôt RPM depuis : " + source + "...");
+    int ret = core::run_process({"dnf", "config-manager", "addrepo", "--from-repofile=" + source, "--overwrite"});
     if (ret == 0) {
         Logger::success("Dépôt RPM ajouté avec succès !");
         return true;

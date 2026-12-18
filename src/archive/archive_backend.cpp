@@ -1,6 +1,7 @@
 #include "abpm/archive/archive_backend.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
+#include "abpm/core/integration.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <vector>
+#include <set>
 #include <unistd.h>
 
 namespace abpm::archive {
@@ -46,7 +48,7 @@ ArchivePaths get_paths(cli::ScopeFilter scope = cli::ScopeFilter::AUTO) {
         p.apps_dir = "/opt/applications";
         p.icons_dir = p.apps_dir / ".icons";
         p.bin_dir = "/usr/local/bin";
-        p.desktop_dir = "/usr/share/applications";
+        p.desktop_dir = "/usr/local/share/applications";
         p.manifest_dir = "/var/lib/abpm";
         p.manifest_file = p.manifest_dir / "archives.json";
     } else {
@@ -749,6 +751,31 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
 
         ProgressEmitter::emit(80, "Configuration des binaires, icônes et lanceurs bureau...");
 
+        // Retirer les liens et lanceurs créés par la version précédente de cette application
+        for (const auto& old : load_manifest(paths.manifest_file, paths.is_system)) {
+            if (old.name != app_name) continue;
+            std::stringstream old_links(old.symlink_path);
+            std::string old_link;
+            while (std::getline(old_links, old_link, ';')) {
+                if (core::is_link_into(old_link, target_app_dir)) fs::remove(old_link);
+            }
+            remove_semicolon_paths(old.desktop_path);
+        }
+
+        // Ne crée un lien que si le nom de commande est libre
+        auto link_command = [&](const fs::path& binary) {
+            std::string name = binary.filename().string();
+            fs::path link = paths.bin_dir / name;
+            if (core::is_link_into(link, target_app_dir)) return; // déjà créé pour cette application
+            if (core::path_is_taken(link) || core::command_exists_elsewhere(name, paths.bin_dir)) {
+                Logger::warning("La commande '" + name + "' existe déjà : lien non créé, utilisez le lanceur bureau.");
+                return;
+            }
+            fs::create_symlink(binary, link);
+            created_symlinks.push_back(link.string());
+            Logger::info("Lien symbolique créé : " + link.string());
+        };
+
         if (!bundled_desktops.empty()) {
             if (!ProgressEmitter::is_enabled()) {
                 Logger::info("Fichier(s) .desktop détecté(s) dans l'archive (" + std::to_string(bundled_desktops.size()) + ")");
@@ -796,17 +823,11 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
                     }
 
                     // Lien symbolique
-                    fs::path symlink_dest = paths.bin_dir / matched_binary.filename();
-                    if (fs::exists(symlink_dest) || fs::is_symlink(symlink_dest)) {
-                        fs::remove(symlink_dest);
-                    }
-                    fs::create_symlink(matched_binary, symlink_dest);
-                    created_symlinks.push_back(symlink_dest.string());
-                    Logger::info("Lien symbolique créé : " + symlink_dest.string());
+                    link_command(matched_binary);
                 }
 
                 // Générer le .desktop adapté
-                fs::path target_desktop = paths.desktop_dir / bdf.filename();
+                fs::path target_desktop = core::choose_desktop_path(paths.desktop_dir, app_name, bdf.filename().string());
                 std::ofstream out_df(target_desktop);
                 for (const auto& dl : desktop_lines) {
                     if (dl.starts_with("Exec=") && !matched_binary.empty()) {
@@ -826,9 +847,11 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
                 Logger::warning("Aucun fichier exécutable évident n'a été détecté dans l'archive.");
                 primary_binary_str = target_app_dir.string();
             } else {
+                std::set<std::string> seen_names;
                 for (size_t i = 0; i < candidate_binaries.size(); ++i) {
                     const auto& binary = candidate_binaries[i];
                     std::string bin_name = binary.filename().string();
+                    if (!seen_names.insert(bin_name).second) continue; // même nom déjà traité
 
                     fs::permissions(binary,
                         fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
@@ -839,17 +862,11 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
                     }
 
                     // Lien symbolique dans le PATH
-                    fs::path target_symlink = paths.bin_dir / bin_name;
-                    if (fs::exists(target_symlink) || fs::is_symlink(target_symlink)) {
-                        fs::remove(target_symlink);
-                    }
-                    fs::create_symlink(binary, target_symlink);
-                    created_symlinks.push_back(target_symlink.string());
-                    Logger::info("Lien symbolique créé : " + target_symlink.string());
+                    link_command(binary);
 
                     // Fichier .desktop
                     std::string desktop_app_name = (i == 0) ? app_name : (app_name + " (" + bin_name + ")");
-                    fs::path target_desktop = paths.desktop_dir / (bin_name + ".desktop");
+                    fs::path target_desktop = core::choose_desktop_path(paths.desktop_dir, app_name, bin_name + ".desktop");
 
                     {
                         std::ofstream df(target_desktop);

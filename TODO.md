@@ -66,7 +66,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Retiré :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
   - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
 - [x] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
-- [ ] **Compiler** tout le projet après ce retrait et les correctifs sur les archives, dans le terminal système : le Flatpak de VS Code ne voit pas `libdnf5-devel`.
+- [x] **Compiler** tout le projet après ce retrait et les correctifs `...tar.gz`, extraction et réinstallation (binaire du 18/12/2026, 20 h 57).
+- [ ] **Recompiler** avec le correctif sur les commandes et lanceurs, dans le terminal système.
 - [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 - [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
 - [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
@@ -86,9 +87,13 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Problème :** `dest_dir / "/etc/x"` donne `/etc/x`, et `ARCHIVE_EXTRACT_SECURE_SYMLINKS` manque. Avec `pkexec ... --system`, l'écriture se fait en root.
   - **Corrigé :** chemins et liens physiques ramenés sous le dossier de l'application, entrées `..` refusées, écriture à travers un lien symbolique refusée, liens sortants supprimés, setuid/setgid et fichiers spéciaux écartés. Testé avec 10 archives dans un faux dossier personnel.
   - [ ] Tester une installation `--system` en root (machine virtuelle).
-- [ ] **(Prochaine étape) Une archive remplace des commandes du système** [testé avec `ls` et `sudo`]
+- [x] **Une archive remplace des commandes du système** [testé avec `ls` et `sudo`] (corrigé le 18/12/2026)
   - **Problème :** chaque binaire trouvé obtient un lien dans `~/.local/bin` ou `/usr/local/bin`, en supprimant l'existant. Les `.desktop` de `/usr/share/applications` sont aussi écrasés, puis supprimés à la désinstallation.
-  - **Correctif :** lier seulement le binaire principal, refuser si le nom existe déjà dans le `PATH` ou n'appartient pas à abpm. En mode système, utiliser `/usr/local/share/applications`.
+  - **Corrigé :** `include/abpm/core/integration.hpp`. Un lien n'est créé que si la commande n'existe pas déjà, un lanceur en conflit devient `abpm-<app>-<nom>.desktop`, et les liens et lanceurs de la version précédente sont nettoyés. En mode système, les lanceurs vont dans `/usr/local/share/applications`.
+- [ ] **(Prochaine étape) Même problème pour les AppImage** [lu]
+  - **Où :** `src/appimage/appimage_backend.cpp`, `install()`
+  - **Problème :** le lien `bin_dir/<app>` et le lanceur `<app>.desktop` existants sont remplacés sans vérification.
+  - **Correctif :** réutiliser `integration.hpp`, et `/usr/local/share/applications` en mode système.
 - [ ] **Injection shell en root** [lu]
   - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
   - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.

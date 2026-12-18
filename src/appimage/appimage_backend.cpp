@@ -2,6 +2,7 @@
 #include "abpm/dnf/dnf_backend.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
+#include "abpm/core/integration.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <iostream>
 #include <fstream>
@@ -45,7 +46,7 @@ AppImagePaths get_paths(cli::ScopeFilter scope = cli::ScopeFilter::AUTO) {
         p.apps_dir = "/opt/applications";
         p.icons_dir = p.apps_dir / ".icons";
         p.bin_dir = "/usr/local/bin";
-        p.desktop_dir = "/usr/share/applications";
+        p.desktop_dir = "/usr/local/share/applications";
         p.manifest_dir = "/var/lib/abpm";
         p.manifest_file = p.manifest_dir / "appimages.json";
     } else {
@@ -344,12 +345,19 @@ bool AppImageBackend::install(const std::string& file_path, bool assumeyes, cons
 
         // 4. Créer le lien symbolique dans le PATH
         fs::path target_symlink = paths.bin_dir / app_name;
-        if (fs::exists(target_symlink) || fs::is_symlink(target_symlink)) {
-            fs::remove(target_symlink);
+        if (core::is_link_into(target_symlink, target_appimage)) {
+            fs::remove(target_symlink); // lien de la version précédente
         }
-        fs::create_symlink(target_appimage, target_symlink);
-        if (!ProgressEmitter::is_enabled()) {
-            Logger::info("Lien symbolique créé : " + target_symlink.string());
+        if (core::path_is_taken(target_symlink) || core::command_exists_elsewhere(app_name, paths.bin_dir)) {
+            target_symlink.clear();
+            if (!ProgressEmitter::is_enabled()) {
+                Logger::warning("La commande '" + app_name + "' existe déjà : lien non créé, utilisez le lanceur bureau.");
+            }
+        } else {
+            fs::create_symlink(target_appimage, target_symlink);
+            if (!ProgressEmitter::is_enabled()) {
+                Logger::info("Lien symbolique créé : " + target_symlink.string());
+            }
         }
 
         ProgressEmitter::emit(80, "Extraction de l'icône et création du lanceur bureau...");
@@ -375,12 +383,16 @@ bool AppImageBackend::install(const std::string& file_path, bool assumeyes, cons
             Logger::info("Icône configurée : " + extracted_icon.string());
         }
         // 6. Créer le fichier .desktop pour le bureau
-        fs::path target_desktop = paths.desktop_dir / (app_name + ".desktop");
+        // Retirer d'abord le lanceur créé par la version précédente
+        for (const auto& old : load_manifest(paths.manifest_file, paths.is_system)) {
+            if (old.name == app_name && !old.desktop_path.empty()) fs::remove(old.desktop_path);
+        }
+        fs::path target_desktop = core::choose_desktop_path(paths.desktop_dir, app_name, app_name + ".desktop");
         {
             std::ofstream df(target_desktop);
             df << "[Desktop Entry]\n";
             df << "Name=" << app_name << "\n";
-            df << "Exec=" << target_appimage.string() << "\n";
+            df << "Exec=\"" << target_appimage.string() << "\"\n";
             df << "Icon=" << icon_str << "\n";
             df << "Type=Application\n";
             df << "Terminal=false\n";

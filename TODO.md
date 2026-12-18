@@ -67,7 +67,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
 - [x] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
 - [x] **Compiler** tout le projet après ce retrait et les correctifs `...tar.gz`, extraction et réinstallation (binaire du 18/12/2026, 20 h 57).
-- [ ] **Recompiler** avec le correctif sur les commandes et lanceurs, dans le terminal système.
+- [x] **Recompiler** avec le correctif sur les commandes et lanceurs (binaire du 18/12/2026, 21 h 04).
 - [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 - [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
 - [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
@@ -90,15 +90,16 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] **Une archive remplace des commandes du système** [testé avec `ls` et `sudo`] (corrigé le 18/12/2026)
   - **Problème :** chaque binaire trouvé obtient un lien dans `~/.local/bin` ou `/usr/local/bin`, en supprimant l'existant. Les `.desktop` de `/usr/share/applications` sont aussi écrasés, puis supprimés à la désinstallation.
   - **Corrigé :** `include/abpm/core/integration.hpp`. Un lien n'est créé que si la commande n'existe pas déjà, un lanceur en conflit devient `abpm-<app>-<nom>.desktop`, et les liens et lanceurs de la version précédente sont nettoyés. En mode système, les lanceurs vont dans `/usr/local/share/applications`.
-- [ ] **(Prochaine étape) Même problème pour les AppImage** [lu]
+- [x] **Même problème pour les AppImage** [testé avec de fausses AppImage] (corrigé le 18/12/2026)
   - **Où :** `src/appimage/appimage_backend.cpp`, `install()`
   - **Problème :** le lien `bin_dir/<app>` et le lanceur `<app>.desktop` existants sont remplacés sans vérification.
-  - **Correctif :** réutiliser `integration.hpp`, et `/usr/local/share/applications` en mode système.
+  - **Corrigé :** mêmes règles que pour les archives grâce à `integration.hpp`, lanceurs dans `/usr/local/share/applications` en mode système, chemin `Exec=` entre guillemets (noms avec espace).
+  - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
 - [ ] **Injection shell en root** [lu]
   - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
   - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.
   - **Correctif :** `posix_spawn`/`execvp` avec un tableau d'arguments, plus validation (`^[A-Za-z0-9_.:@-]+$`).
-- [ ] **Une AppImage est exécutée en root** [lu]
+- [ ] **(Prochaine étape) Une AppImage est exécutée en root** [lu]
   - **Où :** `src/appimage/appimage_backend.cpp:187-203`
   - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.
   - **Correctif :** lire le squashfs sans exécuter le fichier (`unsquashfs -o`), ou l'exécuter sous un utilisateur sans droits ; `mkdtemp` pour le dossier.

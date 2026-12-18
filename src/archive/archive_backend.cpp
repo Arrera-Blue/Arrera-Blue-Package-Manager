@@ -594,14 +594,18 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
             throw std::runtime_error("dossier d'installation refusé : " + target_app_dir.string());
         }
 
-        // Préparer les répertoires
-        if (fs::exists(target_app_dir)) {
-            if (!ProgressEmitter::is_enabled()) {
-                Logger::info("Nettoyage de l'ancienne version dans " + target_app_dir.string() + "...");
-            }
-            fs::remove_all(target_app_dir);
+        // Préparer les répertoires : l'extraction se fait à côté, l'ancienne version reste en place
+        const fs::path staging_dir = paths.apps_dir / (".abpm-new-" + app_name);
+        const fs::path backup_dir = paths.apps_dir / (".abpm-old-" + app_name);
+
+        // Reprise après une installation interrompue pendant le remplacement
+        if (fs::exists(backup_dir) && !fs::exists(target_app_dir)) {
+            fs::rename(backup_dir, target_app_dir);
         }
-        fs::create_directories(target_app_dir);
+        fs::remove_all(backup_dir);
+        fs::remove_all(staging_dir);
+
+        fs::create_directories(staging_dir);
         fs::create_directories(paths.bin_dir);
         fs::create_directories(paths.desktop_dir);
 
@@ -610,14 +614,41 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
         if (!ProgressEmitter::is_enabled()) {
             Logger::info("Extraction native de l'archive en cours...");
         }
-        if (!extract_archive(file_path, target_app_dir)) {
+        bool extracted = false;
+        try {
+            extracted = extract_archive(file_path, staging_dir);
+        } catch (const std::exception& e) {
+            Logger::error(std::string("Erreur d'extraction : ") + e.what());
+        }
+        if (!extracted) {
+            std::error_code cleanup_ec;
+            fs::remove_all(staging_dir, cleanup_ec);
             std::string msg = "Échec de l'extraction de l'archive.";
+            if (fs::exists(target_app_dir)) msg += " La version déjà installée est conservée.";
             ProgressEmitter::emit_error(msg);
             Logger::error(msg);
-            fs::remove_all(target_app_dir);
             return false;
         }
 
+        // Remplacement de l'ancienne version, avec retour arrière en cas d'échec
+        const bool had_previous = fs::exists(target_app_dir);
+        if (had_previous) {
+            fs::rename(target_app_dir, backup_dir);
+        }
+        try {
+            fs::rename(staging_dir, target_app_dir);
+        } catch (...) {
+            std::error_code restore_ec;
+            if (had_previous) fs::rename(backup_dir, target_app_dir, restore_ec);
+            fs::remove_all(staging_dir, restore_ec);
+            throw;
+        }
+        std::error_code backup_ec;
+        fs::remove_all(backup_dir, backup_ec);
+        if (backup_ec) {
+            Logger::warning("Ancienne version non supprimée : " + backup_dir.string());
+        }
+        
         // Recherche de fichiers .desktop déjà fournis dans l'archive
         auto bundled_desktops = find_bundled_desktop_files(target_app_dir);
         auto candidate_binaries = find_executable_binaries(target_app_dir, app_name);

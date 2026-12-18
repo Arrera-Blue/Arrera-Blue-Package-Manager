@@ -86,7 +86,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Problème :** `dest_dir / "/etc/x"` donne `/etc/x`, et `ARCHIVE_EXTRACT_SECURE_SYMLINKS` manque. Avec `pkexec ... --system`, l'écriture se fait en root.
   - **Corrigé :** chemins et liens physiques ramenés sous le dossier de l'application, entrées `..` refusées, écriture à travers un lien symbolique refusée, liens sortants supprimés, setuid/setgid et fichiers spéciaux écartés. Testé avec 10 archives dans un faux dossier personnel.
   - [ ] Tester une installation `--system` en root (machine virtuelle).
-- [ ] **Une archive remplace des commandes du système** [testé avec `ls` et `sudo`]
+- [ ] **(Prochaine étape) Une archive remplace des commandes du système** [testé avec `ls` et `sudo`]
   - **Problème :** chaque binaire trouvé obtient un lien dans `~/.local/bin` ou `/usr/local/bin`, en supprimant l'existant. Les `.desktop` de `/usr/share/applications` sont aussi écrasés, puis supprimés à la désinstallation.
   - **Correctif :** lier seulement le binaire principal, refuser si le nom existe déjà dans le `PATH` ou n'appartient pas à abpm. En mode système, utiliser `/usr/local/share/applications`.
 - [ ] **Injection shell en root** [lu]
@@ -113,7 +113,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] **Flatpak utilisateur jamais mis à jour** : `check` les affiche, mais `FlatpakBackend::update()` ne traite que l'installation système.
 - [ ] **`remove --user` peut supprimer la version système d'un Flatpak** : `FlatpakBackend::remove()` ne reçoit pas la portée et essaie les deux installations.
 - [ ] Branche Flatpak `stable` codée en dur dans `install()` et `find_installed_ref()` : les applications d'une autre branche (`beta`...) ne peuvent pas être gérées.
-- [ ] **Réinstallation d'une archive (prochaine étape)** : l'ancienne version est effacée avant l'extraction, donc perdue en cas d'échec. Extraire dans un dossier temporaire, puis remplacer.
+- [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
+  - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.
 - [ ] `install --tar --progress` mêle des lignes `[INFO]` colorées au flux `PROGRESS:` lu par Blue Hub.
 
 ## 🟡 Qualité

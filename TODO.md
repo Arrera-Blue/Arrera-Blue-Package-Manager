@@ -56,9 +56,21 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 
 # Relecture complète du 14/12/2026
 
-> **Note sur la partie CachyOS ci-dessus :** le code correspondant est présent (suppression hors ligne, protection du noyau, libellés). Blue Lynx n'installe plus CachyOS depuis sa version -6. Cocher ces points, ou retirer tout le support si CachyOS est abandonné.
+> **Décision du 18/12/2026 :** le changement de noyau est retiré d'Arrera Blue Lynx, car il causait trop de problèmes. Les sections 1 et 2 ci-dessus sont donc **abandonnées** et gardées seulement pour l'historique. Voir « Retirer le support CachyOS » ci-dessous.
 
 🔴 grave · 🟠 important · 🟡 qualité. **[testé]** = reproduit avec le vrai `archive_backend.cpp` dans un faux dossier personnel, **[lu]** = vu dans le code seulement.
+
+## 🟠 Retirer le support CachyOS [lu]
+- [ ] **Supprimer le déverrouillage du noyau**
+  - **Où :** `src/dnf/dnf_backend.cpp:688-743`, dans `DnfBackend::remove()`
+  - **À retirer :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
+  - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
+- [ ] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
+- [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
+- [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
+- [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
+- [ ] Incrémenter la version et noter le retrait dans le `%changelog` de `abpm.spec` (sans modifier l'entrée 2026.1.11).
+- [ ] Une fois terminé, supprimer les sections 1 et 2 de ce fichier.
 
 ## 🔴 À corriger en premier
 - [ ] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé]

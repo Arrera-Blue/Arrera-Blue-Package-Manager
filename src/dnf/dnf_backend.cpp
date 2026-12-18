@@ -685,63 +685,6 @@ bool DnfBackend::remove(const std::vector<std::string>& package_names) {
         base.setup();
         base.get_repo_sack()->load_repos(libdnf5::repo::Repo::Type::SYSTEM);
 
-        // Déverrouillage de protected_packages pour le noyau Fedora si un noyau CachyOS est installé
-        auto is_fedora_kernel_pkg = [](const std::string& name) {
-            if (name == "kernel") return true;
-            if (name.rfind("kernel-", 0) == 0 && name.rfind("kernel-cachyos", 0) != 0) {
-                return true;
-            }
-            return false;
-        };
-
-        bool targets_fedora_kernel = std::any_of(package_names.begin(), package_names.end(), is_fedora_kernel_pkg);
-
-        if (targets_fedora_kernel) {
-            // Vérifier qu'un noyau alternatif (kernel-cachyos*) est installé et non ciblé par la suppression
-            libdnf5::rpm::PackageQuery alt_kernel_q(base);
-            alt_kernel_q.filter_installed();
-            alt_kernel_q.filter_name(std::vector<std::string>{
-                "kernel-cachyos",
-                "kernel-cachyos-core",
-                "kernel-cachyos-lto",
-                "kernel-cachyos-lto-core",
-                "kernel-cachyos-lts",
-                "kernel-cachyos-lts-core"
-            });
-
-            bool has_alt_kernel = false;
-            for (const auto& alt_pkg : alt_kernel_q) {
-                const std::string alt_name = alt_pkg.get_name();
-                if (std::find(package_names.begin(), package_names.end(), alt_name) == package_names.end()) {
-                    has_alt_kernel = true;
-                    break;
-                }
-            }
-
-            if (has_alt_kernel) {
-                auto& protected_opt = base.get_config().get_protected_packages_option();
-                const auto& current_protected = protected_opt.get_value();
-
-                std::vector<std::string> filtered_protected;
-                filtered_protected.push_back(""); // Réinitialise l'OptionStringAppendList avant remplacement
-                std::unordered_set<std::string> seen;
-
-                for (const auto& entry : current_protected) {
-                    if (entry.empty() || entry.rfind("glob:", 0) == 0) continue;
-                    if (entry == "kernel" || entry == "kernel-core" ||
-                        entry == "kernel-modules" || entry == "kernel-modules-core") {
-                        continue;
-                    }
-                    if (seen.insert(entry).second) {
-                        filtered_protected.push_back(entry);
-                    }
-                }
-
-                protected_opt.set(libdnf5::Option::Priority::RUNTIME, filtered_protected);
-                base.get_config().get_protect_running_kernel_option().set(libdnf5::Option::Priority::RUNTIME, true);
-            }
-        }
-
         libdnf5::Goal goal(base);
         for (const auto& pkg : package_names) {
             goal.add_rpm_remove(pkg);

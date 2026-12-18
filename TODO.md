@@ -61,11 +61,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 🔴 grave · 🟠 important · 🟡 qualité. **[testé]** = reproduit avec le vrai `archive_backend.cpp` dans un faux dossier personnel, **[lu]** = vu dans le code seulement.
 
 ## 🟠 Retirer le support CachyOS [lu]
-- [ ] **Supprimer le déverrouillage du noyau**
-  - **Où :** `src/dnf/dnf_backend.cpp:688-743`, dans `DnfBackend::remove()`
-  - **À retirer :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
+- [x] **Supprimer le déverrouillage du noyau** (fait et relu le 18/12/2026)
+  - **Où :** `src/dnf/dnf_backend.cpp`, dans `DnfBackend::remove()`
+  - **Retiré :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
   - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
-- [ ] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
+- [x] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
+- [ ] **Compiler** après ce retrait : pas encore fait, `libdnf5-devel` manquait (lancer `./install-dev-deps.sh`).
 - [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 - [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
 - [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
@@ -104,12 +105,18 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
 - [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
 - [ ] Extraction : les erreurs en cours de lecture sont ignorées, une archive abîmée peut être annoncée comme installée.
-- [ ] `abpm clean` renvoie toujours 0, même en échec.
+- [ ] `abpm clean` renvoie toujours 0, même en échec. Une commande inconnue aussi.
+- [ ] **Flatpak utilisateur jamais mis à jour** : `check` les affiche, mais `FlatpakBackend::update()` ne traite que l'installation système.
+- [ ] **`remove --user` peut supprimer la version système d'un Flatpak** : `FlatpakBackend::remove()` ne reçoit pas la portée et essaie les deux installations.
+- [ ] Branche Flatpak `stable` codée en dur dans `install()` et `find_installed_ref()` : les applications d'une autre branche (`beta`...) ne peuvent pas être gérées.
+- [ ] **Réinstallation d'une archive** : l'ancienne version est effacée avant l'extraction, donc perdue en cas d'échec. Extraire dans un dossier temporaire, puis remplacer.
+- [ ] `install --tar --progress` mêle des lignes `[INFO]` colorées au flux `PROGRESS:` lu par Blue Hub.
 
 ## 🟡 Qualité
 - [ ] Revoir `abpm-aliases.sh` : remplacer `dnf` et `flatpak` par des alias qui échouent casse la documentation Fedora et l'habitude des utilisateurs. Préférer un message d'information.
 - [ ] Options inconnues traitées comme des noms de paquets (`--foo`). Les refuser, et accepter `--`.
 - [ ] Numéro de version répété dans `CMakeLists.txt`, `cli_parser.cpp`, `logger.cpp`, `discover_backend.cpp` et le spec : le générer depuis CMake.
+- [ ] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
 - [ ] Ajouter `LICENSE` et `%license`.
 - [ ] `bluid_local.sh` : faute de nom, pas de shebang.
 - [ ] Ajouter des tests, au minimum sur l'analyse des noms, l'extraction et les manifestes, et une CI.

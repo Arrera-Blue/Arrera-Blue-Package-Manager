@@ -114,50 +114,118 @@ std::pair<std::string, std::string> parse_archive_filename(const std::string& fi
     return {core::sanitize_app_name(app_name), version};
 }
 
+// Ramène un chemin d'archive sous dest_dir. Chemin vide si l'entrée veut en sortir.
+fs::path resolve_entry_path(const fs::path& dest_dir, const char* raw) {
+    if (!raw) return {};
+    fs::path rel = fs::path(raw).relative_path().lexically_normal(); // retire le "/" de tête
+    if (rel.empty() || *rel.begin() == "..") return {};
+    return dest_dir / rel;
+}
+
+// Supprime les liens symboliques qui pointent hors du dossier d'installation
+void remove_escaping_symlinks(const fs::path& root) {
+    std::vector<fs::path> bad_links;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        if (!entry.is_symlink()) continue;
+        std::error_code ec;
+        fs::path link_target = fs::read_symlink(entry.path(), ec);
+        fs::path real;
+        if (!ec) real = fs::weakly_canonical(entry.path().parent_path() / link_target, ec);
+        fs::path rel = ec ? fs::path() : real.lexically_relative(root);
+        if (rel.empty() || *rel.begin() == "..") bad_links.push_back(entry.path());
+    }
+    for (const auto& link : bad_links) {
+        Logger::warning("Lien sortant du dossier d'installation ignoré : " + link.filename().string());
+        fs::remove(link);
+    }
+}
+
 // Extraction native avec libarchive
 bool extract_archive(const std::string& archive_path, const fs::path& dest_dir) {
+    // Chemin réel : SECURE_SYMLINKS refuserait un lien dans les dossiers parents
+    const fs::path root = fs::canonical(dest_dir);
+
     struct archive* a = archive_read_new();
     archive_read_support_filter_all(a);
     archive_read_support_format_all(a);
 
     struct archive* ext = archive_write_disk_new();
-    archive_write_disk_set_options(ext, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_SECURE_NODOTDOT);
+    archive_write_disk_set_options(ext, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM |
+                                        ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS);
     archive_write_disk_set_standard_lookup(ext);
 
-    int r = archive_read_open_filename(a, archive_path.c_str(), 10240);
-    if (r != ARCHIVE_OK) {
-        Logger::error(std::string("Impossible d'ouvrir l'archive : ") + archive_error_string(a));
+    auto fail = [&](const std::string& msg) {
+        Logger::error(msg);
         archive_read_free(a);
         archive_write_free(ext);
         return false;
+    };
+    auto error_text = [](struct archive* ar) {
+        const char* e = archive_error_string(ar);
+        return std::string(e ? e : "erreur inconnue");
+    };
+
+    if (archive_read_open_filename(a, archive_path.c_str(), 10240) != ARCHIVE_OK) {
+        return fail("Impossible d'ouvrir l'archive : " + error_text(a));
     }
 
     struct archive_entry* entry;
-    while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
-        fs::path entry_name = archive_entry_pathname(entry);
-        fs::path full_dest = dest_dir / entry_name;
+    int r;
+    while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK || r == ARCHIVE_WARN) {
+        const char* raw_name = archive_entry_pathname(entry);
+        fs::path full_dest = resolve_entry_path(root, raw_name);
+        if (full_dest.empty()) {
+            return fail("Archive refusée, chemin dangereux : " + std::string(raw_name ? raw_name : "(illisible)"));
+        }
+        archive_entry_copy_pathname(entry, full_dest.c_str());
 
-        archive_entry_set_pathname(entry, full_dest.string().c_str());
-
-        r = archive_write_header(ext, entry);
-        if (r != ARCHIVE_OK) {
-            Logger::warning(std::string("Avertissement extraction : ") + archive_error_string(ext));
-        } else {
-            const void* buff;
-            size_t size;
-            la_int64_t offset;
-            while ((r = archive_read_data_block(a, &buff, &size, &offset)) == ARCHIVE_OK) {
-                archive_write_data_block(ext, buff, size, offset);
+        const char* raw_link = archive_entry_hardlink(entry);
+        if (raw_link) {
+            fs::path link_dest = resolve_entry_path(root, raw_link);
+            if (link_dest.empty()) {
+                return fail("Archive refusée, lien dangereux : " + std::string(raw_link));
             }
-            archive_write_finish_entry(ext);
+            archive_entry_copy_hardlink(entry, link_dest.c_str());
+        } else {
+            auto type = archive_entry_filetype(entry);
+            // Ni périphériques, ni tubes, ni sockets
+            if (type != AE_IFREG && type != AE_IFDIR && type != AE_IFLNK) continue;
+            // Pas de setuid/setgid, ni d'écriture pour le groupe et les autres
+            if (type != AE_IFLNK) {
+                archive_entry_set_perm(entry, (archive_entry_perm(entry) & 0755) | (type == AE_IFDIR ? 0700 : 0600));
+            }
+        }
+
+        if (archive_write_header(ext, entry) < ARCHIVE_WARN) {
+            return fail("Échec d'extraction : " + error_text(ext));
+        }
+
+        const void* buff;
+        size_t size;
+        la_int64_t offset;
+        while ((r = archive_read_data_block(a, &buff, &size, &offset)) == ARCHIVE_OK) {
+            if (archive_write_data_block(ext, buff, size, offset) < ARCHIVE_WARN) {
+                return fail("Échec d'écriture : " + error_text(ext));
+            }
+        }
+        if (r != ARCHIVE_EOF) {
+            return fail("Archive abîmée : " + error_text(a));
+        }
+        if (archive_write_finish_entry(ext) < ARCHIVE_WARN) {
+            return fail("Échec d'écriture : " + error_text(ext));
         }
     }
+    if (r != ARCHIVE_EOF) {
+        return fail("Archive abîmée : " + error_text(a));
+    }
+    if (archive_write_close(ext) < ARCHIVE_WARN) {
+        return fail("Échec d'écriture : " + error_text(ext));
+    }
 
-    archive_read_close(a);
     archive_read_free(a);
-    archive_write_close(ext);
     archive_write_free(ext);
 
+    remove_escaping_symlinks(root);
     return true;
 }
 

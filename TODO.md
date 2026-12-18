@@ -66,7 +66,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Retiré :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
   - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
 - [x] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
-- [ ] **Compiler** tout le projet après ce retrait et le correctif `...tar.gz`, dans le terminal système : le Flatpak de VS Code ne voit pas `libdnf5-devel`.
+- [ ] **Compiler** tout le projet après ce retrait et les correctifs sur les archives, dans le terminal système : le Flatpak de VS Code ne voit pas `libdnf5-devel`.
 - [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 - [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
 - [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
@@ -81,10 +81,11 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [ ] Tester l'installation réelle d'une AppImage.
   - [ ] Publier rapidement une version corrective : l'`abpm` déjà installé garde le bug.
   - [ ] Lettres accentuées perdues dans le nom (`été` devient `t`) : mineur.
-- [ ] **Une archive peut écrire n'importe où** [testé : chemin absolu et lien symbolique]
+- [x] **Une archive peut écrire n'importe où** [testé : chemin absolu et lien symbolique] (corrigé le 18/12/2026)
   - **Où :** `extract_archive()`
   - **Problème :** `dest_dir / "/etc/x"` donne `/etc/x`, et `ARCHIVE_EXTRACT_SECURE_SYMLINKS` manque. Avec `pkexec ... --system`, l'écriture se fait en root.
-  - **Correctif :** retirer les `/` de tête, ajouter `ARCHIVE_EXTRACT_SECURE_SYMLINKS` (et contrôler les liens physiques), refuser les entrées qui sortent du dossier. Ne pas utiliser `SECURE_NOABSOLUTEPATHS` tel quel : le code passe lui-même des chemins absolus.
+  - **Corrigé :** chemins et liens physiques ramenés sous le dossier de l'application, entrées `..` refusées, écriture à travers un lien symbolique refusée, liens sortants supprimés, setuid/setgid et fichiers spéciaux écartés. Testé avec 10 archives dans un faux dossier personnel.
+  - [ ] Tester une installation `--system` en root (machine virtuelle).
 - [ ] **Une archive remplace des commandes du système** [testé avec `ls` et `sudo`]
   - **Problème :** chaque binaire trouvé obtient un lien dans `~/.local/bin` ou `/usr/local/bin`, en supprimant l'existant. Les `.desktop` de `/usr/share/applications` sont aussi écrasés, puis supprimés à la désinstallation.
   - **Correctif :** lier seulement le binaire principal, refuser si le nom existe déjà dans le `PATH` ou n'appartient pas à abpm. En mode système, utiliser `/usr/local/share/applications`.
@@ -107,12 +108,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] `abpm update a.b` : tout nom avec un point part vers Flatpak, donc `python3.14` n'est jamais mis à jour par DNF.
 - [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
 - [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
-- [ ] Extraction : les erreurs en cours de lecture sont ignorées, une archive abîmée peut être annoncée comme installée.
+- [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
 - [ ] `abpm clean` renvoie toujours 0, même en échec. Une commande inconnue aussi.
 - [ ] **Flatpak utilisateur jamais mis à jour** : `check` les affiche, mais `FlatpakBackend::update()` ne traite que l'installation système.
 - [ ] **`remove --user` peut supprimer la version système d'un Flatpak** : `FlatpakBackend::remove()` ne reçoit pas la portée et essaie les deux installations.
 - [ ] Branche Flatpak `stable` codée en dur dans `install()` et `find_installed_ref()` : les applications d'une autre branche (`beta`...) ne peuvent pas être gérées.
-- [ ] **Réinstallation d'une archive** : l'ancienne version est effacée avant l'extraction, donc perdue en cas d'échec. Extraire dans un dossier temporaire, puis remplacer.
+- [ ] **Réinstallation d'une archive (prochaine étape)** : l'ancienne version est effacée avant l'extraction, donc perdue en cas d'échec. Extraire dans un dossier temporaire, puis remplacer.
 - [ ] `install --tar --progress` mêle des lignes `[INFO]` colorées au flux `PROGRESS:` lu par Blue Hub.
 
 ## 🟡 Qualité

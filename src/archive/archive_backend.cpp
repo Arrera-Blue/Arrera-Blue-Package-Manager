@@ -1,5 +1,6 @@
 #include "abpm/archive/archive_backend.hpp"
 #include "abpm/core/logger.hpp"
+#include "abpm/core/app_name.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -110,11 +111,7 @@ std::pair<std::string, std::string> parse_archive_filename(const std::string& fi
         }
     }
 
-    std::transform(app_name.begin(), app_name.end(), app_name.begin(), [](unsigned char c) {
-        return std::tolower(c);
-    });
-
-    return {app_name, version};
+    return {core::sanitize_app_name(app_name), version};
 }
 
 // Extraction native avec libarchive
@@ -497,6 +494,14 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
     ProgressEmitter::emit(10, "Vérification de l'archive...");
 
     auto [app_name, version] = parse_archive_filename(file_path);
+    if (app_name.empty()) {
+        std::string msg = "Nom de fichier invalide, impossible d'en tirer un nom d'application : '" + file_path + "'";
+        ProgressEmitter::emit_error(msg);
+        if (!ProgressEmitter::is_enabled()) {
+            Logger::error(msg);
+        }
+        return false;
+    }
     auto paths = get_paths(scope);
 
     if (!ProgressEmitter::is_enabled()) {
@@ -517,6 +522,9 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
     try {
         ProgressEmitter::emit(30, "Préparation du répertoire d'installation...");
         fs::path target_app_dir = paths.apps_dir / app_name;
+        if (!core::is_direct_child(paths.apps_dir, target_app_dir)) {
+            throw std::runtime_error("dossier d'installation refusé : " + target_app_dir.string());
+        }
 
         // Préparer les répertoires
         if (fs::exists(target_app_dir)) {

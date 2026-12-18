@@ -1,6 +1,7 @@
 #include "abpm/appimage/appimage_backend.hpp"
 #include "abpm/dnf/dnf_backend.hpp"
 #include "abpm/core/logger.hpp"
+#include "abpm/core/app_name.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <iostream>
 #include <fstream>
@@ -97,12 +98,7 @@ std::pair<std::string, std::string> parse_appimage_filename(const std::string& f
         }
     }
 
-    // Nom en minuscules
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
-        return std::tolower(c);
-    });
-
-    return {name, version};
+    return {core::sanitize_app_name(name), version};
 }
 
 // Lecture des enregistrements dans un fichier JSON simple
@@ -280,6 +276,14 @@ bool AppImageBackend::install(const std::string& file_path, bool assumeyes, cons
     ProgressEmitter::emit(10, "Vérification du fichier AppImage...");
 
     auto [app_name, version] = parse_appimage_filename(file_path);
+    if (app_name.empty()) {
+        std::string msg = "Nom de fichier invalide, impossible d'en tirer un nom d'application : '" + file_path + "'";
+        ProgressEmitter::emit_error(msg);
+        if (!ProgressEmitter::is_enabled()) {
+            Logger::error(msg);
+        }
+        return false;
+    }
     auto paths = get_paths(scope);
 
     // Vérification intelligente de la présence de FUSE (fuse-libs)

@@ -66,7 +66,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Retiré :** `is_fedora_kernel_pkg`, `targets_fedora_kernel`, la recherche des paquets `kernel-cachyos*` et la modification de `protected_packages`.
   - **Pourquoi :** c'est une exception à une protection du système, qui ne sert plus à rien.
 - [x] **Garder** ce qui sert à tous les paquets : chargement du seul dépôt `SYSTEM` (suppression hors ligne), libellés « Suppression de ... », étapes `--progress` et recherche par NEVRA dans `is_installed()`.
-- [ ] **Compiler** après ce retrait : pas encore fait, `libdnf5-devel` manquait (lancer `./install-dev-deps.sh`).
+- [ ] **Compiler** tout le projet après ce retrait et le correctif `...tar.gz`, dans le terminal système : le Flatpak de VS Code ne voit pas `libdnf5-devel`.
 - [ ] **Vérifier dans les autres dépôts** (Lynx, image système) qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 - [ ] **Machines déjà passées sur CachyOS :** décider de leur sort (retour au noyau Fedora ou non). S'assurer qu'un noyau Fedora est installé et démarre avant de retirer CachyOS ou son dépôt.
 - [ ] **Tester :** `abpm remove` fonctionne toujours hors ligne sur un paquet ordinaire, et refuse de supprimer le dernier `kernel-core`, même avec `kernel-cachyos` installé.
@@ -74,10 +74,13 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] Une fois terminé, supprimer les sections 1 et 2 de ce fichier.
 
 ## 🔴 À corriger en premier
-- [ ] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé]
+- [x] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé] (corrigé le 18/12/2026)
   - **Où :** `src/archive/archive_backend.cpp`, `install()` et `parse_archive_filename()`
   - **Problème :** le nom d'application calculé est `..`, donc `fs::remove_all("~/Applications/..")` supprime tout `~`. En mode `--system`, la cible devient `/opt`.
-  - **Correctif :** n'accepter que `^[a-z0-9][a-z0-9._+ -]*$`, refuser `.` et `..`, et vérifier que le chemin final est bien sous `apps_dir` avant tout `remove_all`. Même contrôle pour les AppImage.
+  - **Corrigé :** `include/abpm/core/app_name.hpp` nettoie le nom (archives et AppImage) et refuse un nom vide. Pour les archives, le dossier cible doit être directement sous `apps_dir` avant tout `remove_all`. Testé dans un faux dossier personnel : `...tar.gz` est refusé, les archives normales s'installent.
+  - [ ] Tester l'installation réelle d'une AppImage.
+  - [ ] Publier rapidement une version corrective : l'`abpm` déjà installé garde le bug.
+  - [ ] Lettres accentuées perdues dans le nom (`été` devient `t`) : mineur.
 - [ ] **Une archive peut écrire n'importe où** [testé : chemin absolu et lien symbolique]
   - **Où :** `extract_archive()`
   - **Problème :** `dest_dir / "/etc/x"` donne `/etc/x`, et `ARCHIVE_EXTRACT_SECURE_SYMLINKS` manque. Avec `pkexec ... --system`, l'écriture se fait en root.

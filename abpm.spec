@@ -27,6 +27,7 @@ Requires:       libarchive
 Requires:       libcurl
 Requires:       json-glib
 Requires:       fuse-libs
+Requires:       squashfs-tools
 Requires:       appstream
 
 # Recommends pour l'intégration complète sous Arrera Blue OS

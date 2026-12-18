@@ -47,6 +47,7 @@ DEV_PACKAGES=(
     libcurl-devel
     json-glib-devel
     fuse-libs
+    squashfs-tools
     rpm-build
     rpmdevtools
     copr-cli

@@ -3,12 +3,14 @@
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
 #include "abpm/core/integration.hpp"
+#include "abpm/core/process.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
 #include <algorithm>
+#include <cstdlib>
 #include <unistd.h>
 
 namespace abpm::appimage {
@@ -179,77 +181,125 @@ void save_manifest(const fs::path& manifest_path, const std::vector<AppImageReco
     file << "]\n";
 }
 
-// Extrait l'icône embarquée dans l'AppImage
+// Trouve où commence l'image SquashFS dans une AppImage de type 2 (-1 si absente)
+long long find_squashfs_offset(const fs::path& appimage_path) {
+    std::ifstream f(appimage_path, std::ios::binary);
+    if (!f.is_open()) return -1;
+    std::error_code ec;
+    const unsigned long long file_size = fs::file_size(appimage_path, ec);
+    if (ec) return -1;
+
+    // Le lanceur placé devant l'image fait moins de 1 Mo : 4 Mo suffisent largement
+    std::string head(4 * 1024 * 1024, '\0');
+    f.read(head.data(), static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(f.gcount()));
+
+    auto read_le = [&](size_t pos, int bytes) {
+        unsigned long long v = 0;
+        for (int i = bytes - 1; i >= 0; --i) v = (v << 8) | static_cast<unsigned char>(head[pos + i]);
+        return v;
+    };
+
+    for (size_t pos = head.find("hsqs"); pos != std::string::npos; pos = head.find("hsqs", pos + 1)) {
+        if (pos + 96 > head.size()) break;
+        // Superbloc valide : version 4.0 et taille cohérente avec le fichier
+        unsigned long long image_size = read_le(pos + 40, 8);
+        if (read_le(pos + 28, 2) == 4 && read_le(pos + 30, 2) == 0 &&
+            image_size >= 96 && image_size <= file_size - pos) {
+            return static_cast<long long>(pos);
+        }
+    }
+    return -1;
+}
+
+// Reconnaît le format réel d'une icône (".png", ".svg" ou vide)
+std::string detect_icon_extension(const fs::path& icon) {
+    std::ifstream f(icon, std::ios::binary);
+    std::string head(4096, '\0');
+    f.read(head.data(), static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(f.gcount()));
+    if (head.starts_with("\x89PNG\r\n\x1a\n")) return ".png";
+    if (head.find("<svg") != std::string::npos) return ".svg";
+    return "";
+}
+
+// Extrait l'icône embarquée dans l'AppImage, sans jamais exécuter celle-ci
 fs::path extract_appimage_icon(const fs::path& appimage_path, const fs::path& icons_dir, const std::string& app_name) {
-    fs::create_directories(icons_dir);
-    fs::path temp_dir = fs::temp_directory_path() / ("abpm_icon_" + app_name);
-    try { fs::remove_all(temp_dir); } catch (...) {}
-    fs::create_directories(temp_dir);
+    long long offset = find_squashfs_offset(appimage_path);
+    if (offset < 0) return {};
 
-    std::string base_cmd = "cd \"" + temp_dir.string() + "\" && \"" + appimage_path.string() + "\"";
+    // Dossier temporaire privé, au nom imprévisible
+    std::string temp_template = (fs::temp_directory_path() / "abpm_icon_XXXXXX").string();
+    if (!mkdtemp(temp_template.data())) return {};
+    const fs::path temp_dir = temp_template;
+    const fs::path sq_root = temp_dir / "squashfs-root";
 
-    // 1. Extraction ciblée standard Type 2 (.DirIcon, *.png, *.svg)
-    std::system((base_cmd + " --appimage-extract \".DirIcon*\" >/dev/null 2>&1").c_str());
-    std::system((base_cmd + " --appimage-extract \"*.png\" >/dev/null 2>&1").c_str());
-    std::system((base_cmd + " --appimage-extract \"*.svg\" >/dev/null 2>&1").c_str());
-    std::system((base_cmd + " --appimage-extract \"usr/share/icons/*\" >/dev/null 2>&1").c_str());
-
-    fs::path sq_root = temp_dir / "squashfs-root";
-    if (!fs::exists(sq_root)) {
-        // Fallback complet pour les AppImages plus anciennes ne gérant pas les motifs
-        std::system((base_cmd + " --appimage-extract >/dev/null 2>&1").c_str());
+    int code = core::run_process({"unsquashfs", "-no-progress", "-no-xattrs",
+                                  "-offset", std::to_string(offset),
+                                  "-d", sq_root.string(), appimage_path.string(),
+                                  ".DirIcon", "*.png", "*.svg", "usr/share/icons"}, true);
+    if (code == -1 && !ProgressEmitter::is_enabled()) {
+        Logger::warning("Outil 'unsquashfs' introuvable (paquet squashfs-tools) : icône par défaut utilisée.");
     }
 
-    fs::path found_icon;
     std::error_code ec;
+    fs::path found_icon;
+    std::string found_ext;
 
     if (fs::exists(sq_root, ec)) {
+        const fs::path real_root = fs::canonical(sq_root, ec);
+
+        // Une icône doit être un vrai PNG ou SVG situé dans l'image (pas un lien vers l'extérieur)
+        auto icon_extension = [&](const fs::path& p) -> std::string {
+            std::error_code e;
+            fs::path real = fs::canonical(p, e);
+            if (e || !fs::is_regular_file(real, e)) return "";
+            fs::path rel = real.lexically_relative(real_root);
+            if (rel.empty() || *rel.begin() == "..") return "";
+            return detect_icon_extension(real);
+        };
+
         // A. Priorité 1 : .DirIcon officiel (spécification AppImage)
-        fs::path dir_icon = sq_root / ".DirIcon";
-        if (fs::exists(dir_icon, ec) && fs::is_regular_file(dir_icon, ec)) {
-            found_icon = dir_icon;
-        }
+        found_ext = icon_extension(sq_root / ".DirIcon");
+        if (!found_ext.empty()) found_icon = sq_root / ".DirIcon";
 
         // B. Priorité 2 : Recherche récursive d'un .png ou .svg
         if (found_icon.empty()) {
             for (const auto& entry : fs::recursive_directory_iterator(sq_root, fs::directory_options::skip_permission_denied, ec)) {
-                if (ec) break;
-                if (!entry.is_regular_file(ec)) continue;
                 std::string ext = entry.path().extension().string();
-                if (ext == ".png" || ext == ".svg") {
-                    std::string fname = entry.path().filename().string();
-                    std::transform(fname.begin(), fname.end(), fname.begin(), [](unsigned char c) { return std::tolower(c); });
-                    if (fname.find(app_name) != std::string::npos || fname.find("icon") != std::string::npos) {
-                        found_icon = entry.path();
-                        break;
-                    }
-                    if (found_icon.empty()) {
-                        found_icon = entry.path();
-                    }
+                if (ext != ".png" && ext != ".svg") continue;
+                std::string real_ext = icon_extension(entry.path());
+                if (real_ext.empty()) continue;
+
+                std::string fname = entry.path().filename().string();
+                std::transform(fname.begin(), fname.end(), fname.begin(), [](unsigned char c) { return std::tolower(c); });
+                bool good_name = fname.find(app_name) != std::string::npos || fname.find("icon") != std::string::npos;
+                if (good_name || found_icon.empty()) {
+                    found_icon = entry.path();
+                    found_ext = real_ext;
                 }
+                if (good_name) break;
             }
         }
     }
 
     fs::path result_icon;
     if (!found_icon.empty()) {
-        std::string ext = found_icon.extension().string();
-        if (ext.empty() || ext == ".DirIcon") ext = ".png";
-
         std::string safe_name = app_name;
         std::replace(safe_name.begin(), safe_name.end(), ' ', '-');
-        fs::path dest = icons_dir / (safe_name + ext);
+        fs::path dest = icons_dir / (safe_name + found_ext);
 
         try {
-            fs::copy_file(found_icon, dest, fs::copy_options::overwrite_existing);
+            fs::create_directories(icons_dir);
+            fs::remove(dest);
+            fs::copy_file(found_icon, dest);
+            fs::permissions(dest, fs::perms::owner_read | fs::perms::owner_write |
+                                  fs::perms::group_read | fs::perms::others_read);
             result_icon = dest;
         } catch (...) {}
     }
 
-    // Nettoyage complet et sécurisé du dossier temporaire
-    std::string clean_cmd = "rm -rf \"" + temp_dir.string() + "\" >/dev/null 2>&1";
-    std::system(clean_cmd.c_str());
-
+    fs::remove_all(temp_dir, ec);
     return result_icon;
 }
 

@@ -62,7 +62,8 @@ sudo dnf install -y \
     libarchive-devel \
     libcurl-devel \
     json-glib-devel \
-    fuse-libs
+    fuse-libs \
+    squashfs-tools
 ```
 
 ### Compiling from Source
@@ -494,7 +495,7 @@ When installing an AppImage (`abpm install --appimage <file>`):
 1. **FUSE Preflight Check**: Detects if `fuse-libs` is present. If missing, it offers to install it via DNF automatically in system mode, or advises the user in user mode.
 2. **File Deployment**: Copies the binary into the application directory and sets executable permissions (`chmod +x`).
 3. **PATH Symlink**: Creates a clean symlink in the user's or system `$PATH` directory.
-4. **Icon Extraction**: Runs `--appimage-extract` to unpack `.DirIcon` and top-level `.png` assets from the embedded SquashFS image into `~/.Applications/.icons/` (or `/opt/applications/.icons/`).
+4. **Icon Extraction**: Reads the embedded SquashFS image with `unsquashfs` (the AppImage itself is never executed) and copies `.DirIcon`, or the best matching PNG/SVG, into `~/Applications/.icons/` (or `/opt/applications/.icons/`).
 5. **Desktop Launcher**: Generates a standard FreeDesktop `.desktop` entry.
 6. **Manifest Registry**: Saves metadata in `appimages.json` for deterministic tracking.
 

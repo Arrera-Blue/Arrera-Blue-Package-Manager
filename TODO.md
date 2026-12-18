@@ -95,14 +95,17 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Problème :** le lien `bin_dir/<app>` et le lanceur `<app>.desktop` existants sont remplacés sans vérification.
   - **Corrigé :** mêmes règles que pour les archives grâce à `integration.hpp`, lanceurs dans `/usr/local/share/applications` en mode système, chemin `Exec=` entre guillemets (noms avec espace).
   - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
-- [ ] **Injection shell en root** [lu]
+- [ ] **(Prochaine étape) Injection shell en root** [lu]
   - **Où :** `src/repo/repo_backend.cpp:166, 173, 203, 210, 357, 370, 385`
   - **Problème :** identifiants, URL et noms Copr insérés dans `std::system()`.
   - **Correctif :** `posix_spawn`/`execvp` avec un tableau d'arguments, plus validation (`^[A-Za-z0-9_.:@-]+$`).
-- [ ] **(Prochaine étape) Une AppImage est exécutée en root** [lu]
+- [x] **Une AppImage est exécutée en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/appimage/appimage_backend.cpp:187-203`
   - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.
-  - **Correctif :** lire le squashfs sans exécuter le fichier (`unsquashfs -o`), ou l'exécuter sous un utilisateur sans droits ; `mkdtemp` pour le dossier.
+  - **Corrigé :** lecture avec `unsquashfs` (nouvelle dépendance `squashfs-tools`), lancé sans shell par `include/abpm/core/process.hpp`, dossier `mkdtemp`, et seuls de vrais PNG/SVG situés dans l'image sont copiés. Vérifié : position de l'image sur une vraie AppImage, icône par défaut sans image.
+  - [ ] Tester l'extraction d'une vraie icône avec `unsquashfs` installé.
+  - [ ] Recompiler tout le projet avec ce correctif, dans le terminal système.
+  - Limite : les AppImage de type 1 (anciennes) ou sans SquashFS ont l'icône par défaut.
 
 ## 🟠 Important [lu, sauf mention]
 - [ ] **Les mises à jour automatiques n'existent pas** : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché. Livrer `.timer` et `.service` avec le preset systemd, ou retirer l'option.

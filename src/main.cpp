@@ -38,6 +38,10 @@ int main(int argc, char* argv[]) {
     if (options.progress) {
         ProgressEmitter::set_enabled(true);
     }
+    if (options.error) {
+        if (options.command == CommandType::HELP) CliParser::print_help();
+        return 1;
+    }
 
     switch (options.command) {
         case CommandType::HELP:
@@ -290,11 +294,15 @@ int main(int argc, char* argv[]) {
                 std::vector<std::string> flatpak_targets;
 
                 for (const auto& t : targets) {
-                    if (t.find('.') != std::string::npos || t.find('/') != std::string::npos) {
-                        flatpak_targets.push_back(t);
-                    } else {
-                        dnf_targets.push_back(t);
+                    // Un paquet RPM peut contenir un point (ex: python3.14) : vérifier ce qui est installé
+                    bool is_flatpak = false;
+                    if (t.find('/') != std::string::npos) {
+                        is_flatpak = true;
+                    } else if (!DnfBackend::is_installed(t)) {
+                        is_flatpak = !FlatpakBackend::find_installed_ref(t).empty() ||
+                                     std::count(t.begin(), t.end(), '.') >= 2; // ex: org.gnome.Platform
                     }
+                    (is_flatpak ? flatpak_targets : dnf_targets).push_back(t);
                 }
 
                 bool all_ok = true;
@@ -774,7 +782,7 @@ int main(int argc, char* argv[]) {
                 Logger::error("Cible de nettoyage inconnue : '" + options.clean_target + "'. Utilisez 'all', 'expire-cache' ou 'packages'.");
                 return 1;
             }
-            DnfBackend::clean(target);
+            if (!DnfBackend::clean(target)) return 1;
             break;
         }
 

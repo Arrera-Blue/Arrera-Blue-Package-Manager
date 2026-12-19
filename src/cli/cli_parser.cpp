@@ -108,12 +108,25 @@ CliOptions CliParser::parse(int argc, char* argv[]) {
     } else {
         Logger::error(std::string("Commande inconnue : '") + std::string(first_arg) + "'");
         options.command = CommandType::HELP;
+        options.error = true;
         return options;
     }
 
     // Traitement des drapeaux et arguments suivants
+    bool only_arguments = false; 
     for (size_t i = 1; i < args.size(); ++i) {
         const auto& arg = args[i];
+
+        
+        if (only_arguments) {
+            options.arguments.push_back(arg);
+            continue;
+        }
+        if (arg == "--") {
+            only_arguments = true;
+            continue;
+        }
+
 
         if (arg == "--dnf") {
             options.filter = SourceFilter::DNF;
@@ -136,6 +149,8 @@ CliOptions CliParser::parse(int argc, char* argv[]) {
                 options.custom_icon = args[++i];
             } else {
                 Logger::error("L'option --icon requiert un chemin de fichier.");
+                options.error = true;
+                return options;
             }
         } else if (arg == "--progress") {
             options.progress = true;
@@ -160,6 +175,10 @@ CliOptions CliParser::parse(int argc, char* argv[]) {
             options.assumeyes = true;
         } else if (arg == "-h" || arg == "--help") {
             options.command = CommandType::HELP;
+            return options;
+        } else if (arg.size() > 1 && arg.starts_with('-')) {
+            Logger::error("Option inconnue : '" + arg + "'. Consultez 'abpm --help'.");
+            options.error = true;
             return options;
         } else {
             // C'est un argument de paquet ou de fichier

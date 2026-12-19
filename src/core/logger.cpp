@@ -1,4 +1,5 @@
 #include "abpm/core/logger.hpp"
+#include "abpm/core/progress_emitter.hpp"
 #include <iostream>
 
 namespace abpm::core {
@@ -22,17 +23,19 @@ void Logger::banner() {
 }
 
 void Logger::info(std::string_view message) {
+    if (ProgressEmitter::is_enabled()) return; // stdout est réservé au flux PROGRESS
     std::cout << Color::BLUE << Color::BOLD << "[INFO] " 
               << Color::RESET << message << "\n";
 }
 
 void Logger::success(std::string_view message) {
+    if (ProgressEmitter::is_enabled()) return; // stdout est réservé au flux PROGRESS
     std::cout << Color::GREEN << Color::BOLD << "[SUCCÈS] " 
               << Color::RESET << message << "\n";
 }
 
 void Logger::warning(std::string_view message) {
-    std::cout << Color::YELLOW << Color::BOLD << "[ATTENTION] " 
+    std::cerr << Color::YELLOW << Color::BOLD << "[ATTENTION] " 
               << Color::RESET << message << "\n";
 }
 

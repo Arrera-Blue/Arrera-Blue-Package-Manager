@@ -51,6 +51,7 @@ struct CliOptions {
     bool list_apps_only = false;
     std::string clean_target = "all";
     bool progress = false;
+    bool error = false;
 };
 
 class CliParser {

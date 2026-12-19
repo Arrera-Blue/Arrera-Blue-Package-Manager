@@ -117,11 +117,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] **Version Fedora** : `get_fedora_base_version()` lit `REDHAT_*` dans `os-release`, sinon « 44 » en dur. Utiliser le `releasever` de libdnf5. **À faire avant** de nettoyer `os-release` dans `arrera-branding`, et avant Fedora 45.
 - [ ] `repokey_import` accepte toute clé GPG sans demander. Afficher l'empreinte et demander confirmation hors mode `-y`.
 - [ ] Mise à jour globale : sans droits root, la partie DNF échoue mais le message final reste vague. Séparer DNF (root) et Flatpak (utilisateur).
-- [ ] `abpm update a.b` : tout nom avec un point part vers Flatpak, donc `python3.14` n'est jamais mis à jour par DNF.
+- [x] `abpm update a.b` : un nom avec un point partait toujours vers Flatpak. Les paquets RPM installés (ex: `python3.14`) vont maintenant à DNF (syntaxe vérifiée le 19/12/2026).
+  - [ ] Recompiler, puis tester `update python3.14` et le code de sortie de `clean all` sans root.
 - [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
 - [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
-- [ ] `abpm clean` renvoie toujours 0, même en échec. Une commande inconnue aussi.
+- [x] Codes de sortie : `clean` en échec, commande inconnue et option invalide renvoient `1`.
 - [x] **Flatpak utilisateur jamais mis à jour** : `update()` traite maintenant l'installation système puis l'installation utilisateur (code du 18/12/2026, syntaxe vérifiée).
   - [ ] Recompiler, puis tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
 - [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
@@ -129,11 +130,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.
-- [ ] `install --tar --progress` mêle des lignes `[INFO]` colorées au flux `PROGRESS:` lu par Blue Hub.
+- [x] Flux `--progress` : plus de lignes `[INFO]` ni `[SUCCÈS]` sur stdout, et les avertissements vont toujours sur stderr (les sorties `--json` restent propres).
 
 ## 🟡 Qualité
 - [ ] Revoir `abpm-aliases.sh` : remplacer `dnf` et `flatpak` par des alias qui échouent casse la documentation Fedora et l'habitude des utilisateurs. Préférer un message d'information.
-- [ ] Options inconnues traitées comme des noms de paquets (`--foo`). Les refuser, et accepter `--`.
+- [x] Options inconnues refusées (`--foo`), et `--` accepté.
+  - [ ] Vérifier que Blue Hub et Lynx ne passent aucune option inconnue d'`abpm`.
 - [ ] Numéro de version répété dans `CMakeLists.txt`, `cli_parser.cpp`, `logger.cpp`, `discover_backend.cpp` et le spec : le générer depuis CMake.
 - [ ] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
 - [ ] Ajouter `LICENSE` et `%license`.

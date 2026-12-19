@@ -474,15 +474,40 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
-            // Cas 3 : Cascade intelligente par défaut (DNF en priorité, puis Flathub)
-            auto dnf_found = DnfBackend::get_available_packages(options.arguments);
+            // Cas 3 : Fichiers locaux, reconnus à leur extension
+            bool files_ok = true;
+            std::vector<std::string> rpm_files;
+            std::vector<std::string> names;
+            for (const auto& arg : options.arguments) {
+                switch (CliParser::detect_file_type(arg)) {
+                    case SourceFilter::RPM:
+                        rpm_files.push_back(arg);
+                        break;
+                    case SourceFilter::APPIMAGE:
+                        if (!AppImageBackend::install(arg, options.assumeyes, options.custom_icon, options.scope)) files_ok = false;
+                        break;
+                    case SourceFilter::TAR:
+                        if (!ArchiveBackend::install(arg, options.assumeyes, options.custom_icon, options.scope)) files_ok = false;
+                        break;
+                    default:
+                        names.push_back(arg);
+                }
+            }
+            if (!rpm_files.empty() && !DnfBackend::install_local_rpm(rpm_files, options.assumeyes)) files_ok = false;
+            if (names.empty()) {
+                if (!files_ok) return 1;
+                break;
+            }
+
+            // Cas 4 : Cascade intelligente par défaut (DNF en priorité, puis Flathub)
+            auto dnf_found = DnfBackend::get_available_packages(names);
             std::set<std::string> dnf_set(dnf_found.begin(), dnf_found.end());
 
             std::vector<std::string> dnf_to_install;
             std::vector<std::string> flatpak_to_install;
             std::vector<std::string> not_found;
 
-            for (const auto& arg : options.arguments) {
+            for (const auto& arg : names) {
                 if (dnf_set.count(arg)) {
                     dnf_to_install.push_back(arg);
                 } else {
@@ -518,7 +543,7 @@ int main(int argc, char* argv[]) {
                 flatpak_ok = FlatpakBackend::install(flatpak_to_install, options.assumeyes);
             }
 
-            if (!not_found.empty() || !dnf_ok || !flatpak_ok) {
+            if (!files_ok || !not_found.empty() || !dnf_ok || !flatpak_ok) {
                 return 1;
             }
             break;

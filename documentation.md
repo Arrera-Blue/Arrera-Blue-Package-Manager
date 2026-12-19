@@ -151,6 +151,9 @@ sudo abpm clean all
 # Smart multi-source installation (single or multiple packages)
 abpm install vlc gimp code
 
+# Local files are recognized by their extension (.rpm, .AppImage, .tar.gz, .zip...)
+abpm install ./application.tar.gz
+
 # Force specific distribution source for multiple packages
 abpm install --dnf htop tree
 abpm install --flatpak org.mozilla.firefox org.telegram.desktop

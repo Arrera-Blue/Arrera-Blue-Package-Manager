@@ -154,8 +154,10 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [ ] Tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
 - [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
 - [x] Branche Flatpak `stable` codée en dur : la vraie branche est utilisée à la désinstallation ; à l'installation, `stable` est préférée, sinon la branche disponible.
-- [ ] **(Prochaine étape)** `abpm install fichier.tar.gz` sans `--tar` cherche un paquet de ce nom : reconnaître les `.rpm`, `.AppImage` et archives à leur extension (code prêt, pas encore appliqué).
-- [ ] `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
+- [x] `abpm install fichier.tar.gz` sans `--tar` cherchait un paquet de ce nom : les `.rpm`, `.AppImage` et archives sont maintenant reconnus à leur extension (appliqué le 19/12/2026, reconnaissance testée, syntaxe vérifiée).
+  - [ ] Recompiler tout le projet avec ce code.
+  - [ ] Tester l'installation d'un fichier sans option, et d'un fichier avec un paquet dans la même commande.
+- [ ] **(Prochaine étape)** `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.
 - [x] Flux `--progress` : plus de lignes `[INFO]` ni `[SUCCÈS]` sur stdout, et les avertissements vont toujours sur stderr (les sorties `--json` restent propres).

@@ -1,5 +1,7 @@
 #include "abpm/cli/cli_parser.hpp"
 #include "abpm/core/logger.hpp"
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 
 namespace abpm::cli {
@@ -10,6 +12,18 @@ void CliParser::print_version() {
     Logger::info("Arrera Blue Package Manager (abpm) version 2026.1.11");
     std::cout << "  Cœur système : libdnf5 (C++)\n"
               << "  Cœur applications : libflatpak (C/GObject)\n";
+}
+
+SourceFilter CliParser::detect_file_type(const std::string& argument) {
+    std::string name = argument;
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
+
+    if (name.ends_with(".rpm")) return SourceFilter::RPM;
+    if (name.ends_with(".appimage")) return SourceFilter::APPIMAGE;
+    for (const char* ext : {".tar", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".txz", ".tbz2", ".zip"}) {
+        if (name.ends_with(ext)) return SourceFilter::TAR;
+    }
+    return SourceFilter::ALL;
 }
 
 void CliParser::print_help() {

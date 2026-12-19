@@ -58,6 +58,9 @@ class CliParser {
 public:
     static CliOptions parse(int argc, char* argv[]);
     static void print_help();
+
+    // Type d'un fichier local d'après son extension (ALL si ce n'est pas un fichier installable)
+    static SourceFilter detect_file_type(const std::string& argument);
     static void print_version();
 };
 

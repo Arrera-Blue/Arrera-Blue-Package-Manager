@@ -15,7 +15,7 @@
 
 ### Install
 
-- `install [PAQUET...]` : Lance le programme d'installation pour un ou plusieurs paquets/applications. Cherche en priorité dans DNF, puis dans Flathub pour les applications non trouvées. Affiche un récapitulatif complet et demande confirmation avant l'installation groupée.
+- `install [PAQUET...]` : Lance le programme d'installation pour un ou plusieurs paquets/applications. Cherche en priorité dans DNF, puis dans Flathub pour les applications non trouvées. Affiche un récapitulatif complet et demande confirmation avant l'installation groupée. Les fichiers `.rpm`, `.AppImage` et les archives sont reconnus à leur extension.
 - `install --dnf [PAQUET...]` : Installe un ou plusieurs paquets en ciblant uniquement DNF en une seule transaction.
 - `install --flatpak [PAQUET...]` : Installe une ou plusieurs applications en ciblant uniquement Flatpak / Flathub.
 - `install --rpm [FICHIER_RPM...]` : Installation d'un ou plusieurs paquets RPM locaux en une seule transaction.

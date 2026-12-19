@@ -79,8 +79,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
 - [x] 18. Action polkit
 - [x] 19. `abpm-aliases.sh` : blocage de `dnf` et `flatpak` gardé, et étendu à `sudo dnf` et `sudo flatpak`
-- [ ] 20. **(Prochaine étape)** Numéro de version écrit à un seul endroit
-- [ ] 21. Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
+- [x] 20. Numéro de version écrit à un seul endroit
+- [ ] 21. **(Prochaine étape)** Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
 - [ ] 22. CI : compilation automatique
 - [ ] 23. Nouvelle version : numéro, changelog, nettoyage de ce fichier
 - [ ] 24. Tests unitaires
@@ -187,7 +187,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [ ] Vérifier avec le RPM installé, dans un nouveau terminal.
 - [x] Options inconnues refusées (`--foo`), et `--` accepté.
   - [ ] Vérifier que Blue Hub et Lynx ne passent aucune option inconnue d'`abpm`.
-- [ ] Numéro de version répété dans `CMakeLists.txt`, `cli_parser.cpp`, `logger.cpp`, `discover_backend.cpp` et le spec : le générer depuis CMake.
+- [x] Numéro de version répété dans plusieurs fichiers : il n'est plus écrit que dans `abpm.spec` (ligne `Version:`), et CMake le transmet au code (19/12/2026).
+  - [ ] Recompiler et vérifier `./build/abpm --version`.
 - [ ] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
 - [ ] Ajouter `LICENSE` et `%license`.
 - [ ] `bluid_local.sh` : faute de nom, pas de shebang.

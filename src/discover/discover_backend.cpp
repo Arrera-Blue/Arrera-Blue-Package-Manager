@@ -185,7 +185,7 @@ std::vector<DiscoverApp> DiscoverBackend::get_flatpak_trending(int page, int per
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_data);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "abpm/2026.1 (Arrera Blue OS)");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "abpm/" ABPM_VERSION " (Arrera Blue OS)");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
 

@@ -1,7 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Le numéro de version est écrit à un seul endroit : la ligne "Version:" de abpm.spec
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/abpm.spec" ABPM_VERSION REGEX "^Version:")
+string(REGEX REPLACE "^Version:[ \t]*([0-9.]+)[ \t]*$" "\\1" ABPM_VERSION "${ABPM_VERSION}")
+if(NOT ABPM_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*$")
+    message(FATAL_ERROR "Numéro de version introuvable dans abpm.spec")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS abpm.spec)
+
 project(abpm
-    VERSION 2026.1.11
+    VERSION ${ABPM_VERSION}
     DESCRIPTION "Arrera Blue Package Manager"
     LANGUAGES CXX
 )
@@ -48,6 +56,9 @@ add_executable(abpm
 target_include_directories(abpm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+# Numéro de version utilisé dans le code
+target_compile_definitions(abpm PRIVATE ABPM_VERSION="${PROJECT_VERSION}")
 
 # Liaison des bibliothèques C++ et C
 target_link_libraries(abpm PRIVATE

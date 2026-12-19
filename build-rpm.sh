@@ -96,18 +96,6 @@ PKG_RELEASE=$(grep -E '^Release:' "$SPEC_FILE" | awk '{print $2}' | sed 's/%{?di
 echo -e "${YELLOW}[*] Paquet  :${RESET} ${PKG_NAME}"
 echo -e "${YELLOW}[*] Version :${RESET} ${PKG_VERSION}-${PKG_RELEASE}"
 
-# Vérification de cohérence entre abpm.spec et CMakeLists.txt
-if [[ -f "CMakeLists.txt" ]]; then
-    CMAKE_VERSION=$(grep -A 3 'project(' CMakeLists.txt | grep -E 'VERSION' | awk '{print $2}' || true)
-    if [[ -n "$CMAKE_VERSION" && "$CMAKE_VERSION" != "$PKG_VERSION" ]]; then
-        echo -e "${RED}[!] Incohérence de version détectée !${RESET}"
-        echo -e "    - ${BOLD}abpm.spec${RESET}      : ${PKG_VERSION}"
-        echo -e "    - ${BOLD}CMakeLists.txt${RESET} : ${CMAKE_VERSION}"
-        echo -e "${RED}[!] Veuillez synchroniser les versions avant de continuer.${RESET}" >&2
-        exit 1
-    fi
-fi
-
 # Vérification des outils requis
 MISSING_TOOLS=()
 for tool in rpmbuild tar; do

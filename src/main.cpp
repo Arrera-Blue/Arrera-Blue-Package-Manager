@@ -267,7 +267,7 @@ int main(int argc, char* argv[]) {
                     Logger::banner();
                     Logger::info("Mise à jour DNF en cours...");
                 }
-                bool ok = DnfBackend::update(targets);
+                bool ok = DnfBackend::update(targets, options.assumeyes);
                 if (!ok) return 1;
                 break;
             }
@@ -307,7 +307,7 @@ int main(int argc, char* argv[]) {
 
                 bool all_ok = true;
                 if (!dnf_targets.empty()) {
-                    all_ok = DnfBackend::update(dnf_targets) && all_ok;
+                    all_ok = DnfBackend::update(dnf_targets, options.assumeyes) && all_ok;
                 }
                 if (!flatpak_targets.empty()) {
                     all_ok = FlatpakBackend::update(flatpak_targets) && all_ok;
@@ -352,6 +352,21 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 std::cout << "\n";
+            }
+
+            // Sans droits root, seule la partie Flatpak est possible
+            const size_t dnf_skipped = (geteuid() != 0) ? dnf_updates.size() : 0;
+            if (dnf_skipped > 0) {
+                std::string msg = std::to_string(dnf_skipped) + " mise(s) à jour DNF ignorée(s) : droits administrateur requis.";
+                ProgressEmitter::emit_error(msg);
+                Logger::warning(msg);
+                Logger::info("Pour les appliquer : 'sudo abpm update --dnf'");
+                dnf_updates.clear();
+                total -= dnf_skipped;
+                if (total == 0) return 1;
+            }
+
+            if (!ProgressEmitter::is_enabled()) {
                 // Demande de confirmation si l'option -y n'est pas passée
                 if (!options.assumeyes) {
                     if (!Logger::confirm("Voulez-vous appliquer ces " + std::to_string(total) + " mise(s) à jour ?")) {
@@ -369,7 +384,7 @@ int main(int argc, char* argv[]) {
                 if (!ProgressEmitter::is_enabled()) {
                     Logger::info("\n--- Application des paquets DNF ---");
                 }
-                dnf_ok = DnfBackend::update();
+                dnf_ok = DnfBackend::update({}, options.assumeyes);
             }
             if (!flatpak_updates.empty()) {
                 if (!ProgressEmitter::is_enabled()) {
@@ -380,13 +395,15 @@ int main(int argc, char* argv[]) {
 
             if (!ProgressEmitter::is_enabled()) {
                 std::cout << "\n";
-                if (dnf_ok && flatpak_ok) {
+                if (!dnf_ok) Logger::error("La mise à jour DNF a échoué.");
+                if (!flatpak_ok) Logger::error("La mise à jour Flatpak a échoué.");
+                if (dnf_ok && flatpak_ok && dnf_skipped == 0) {
                     Logger::success("Toutes les mises à jour ont été appliquées avec succès !");
-                } else {
-                    Logger::warning("Certaines opérations de mise à jour n'ont pas pu aboutir.");
+                } else if (flatpak_ok && dnf_skipped > 0) {
+                    Logger::warning("Flatpak est à jour, mais il reste " + std::to_string(dnf_skipped) + " mise(s) à jour DNF.");
                 }
             }
-            if (!dnf_ok || !flatpak_ok) {
+            if (!dnf_ok || !flatpak_ok || dnf_skipped > 0) {
                 return 1;
             }
             break;

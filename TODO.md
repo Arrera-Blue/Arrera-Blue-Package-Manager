@@ -111,20 +111,35 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - Limite : les AppImage de type 1 (anciennes) ou sans SquashFS ont l'icône par défaut.
 
 ## 🟠 Important [lu, sauf mention]
-- [ ] **Les mises à jour automatiques n'existent pas** : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché. Livrer `.timer` et `.service` avec le preset systemd, ou retirer l'option.
+- [ ] **(Prochaine étape) Les mises à jour automatiques n'existent pas** : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché.
+  - **Décision du 19/12/2026 :** abpm fournit le service et le timer systemd. Activation et fréquence (`daily`, `weekly`, `monthly`) réglables avec `abpm config`, et depuis Blue Hub.
+  - [ ] **Dans Blue Hub :** lire les réglages avec `abpm config list --json`, les modifier avec `pkexec /usr/bin/abpm config set auto-update <true|false>` et `... auto-update-frequency <daily|weekly|monthly>`.
+  - [ ] Plus tard : mettre aussi à jour les Flatpak de l'utilisateur (un service système ne voit pas son dossier personnel).
 - [ ] `config` : un utilisateur écrit dans `~/.config` mais relit `/etc/abpm/abpm.conf` en premier.
-- [ ] **Paquets introuvables ignorés** : avec un nom valide et un nom inexistant, libdnf5 résout une transaction partielle [testé sur libdnf5]. `install()` ne regarde que `transaction.empty()`. Contrôler aussi `transaction.get_problems()` et le résultat de `transaction.run()`.
-- [ ] **Version Fedora** : `get_fedora_base_version()` lit `REDHAT_*` dans `os-release`, sinon « 44 » en dur. Utiliser le `releasever` de libdnf5. **À faire avant** de nettoyer `os-release` dans `arrera-branding`, et avant Fedora 45.
-- [ ] `repokey_import` accepte toute clé GPG sans demander. Afficher l'empreinte et demander confirmation hors mode `-y`.
-- [ ] Mise à jour globale : sans droits root, la partie DNF échoue mais le message final reste vague. Séparer DNF (root) et Flatpak (utilisateur).
+- [x] **Paquets introuvables ignorés** : `install`, `install --rpm`, `remove` et `update` ciblé s'arrêtent si `transaction.get_problems()` signale un problème, avec l'explication (code du 19/12/2026, syntaxe vérifiée avec les vrais en-têtes).
+  - [x] Recompiler (réussi le 19/12/2026).
+  - [ ] Tester `sudo abpm install --dnf <paquet valide> nexistepas` : rien ne doit être installé.
+- [x] **Version Fedora** : `get_fedora_base_version()` utilise le `releasever` de libdnf5, puis `os-release` en repli. Plus de « 44 » en dur, et `2026` est écarté.
+  - [ ] Vérifier sur Arrera Blue que `abpm repo add` annonce bien « Fedora 44 », avant de nettoyer `os-release` dans `arrera-branding`.
+- [x] `repokey_import` affiche le propriétaire, l'empreinte et la source de la clé, et demande confirmation.
+  - [ ] À décider : avec `-y` ou `--progress`, la clé est acceptée automatiquement (Blue Hub ne peut pas répondre).
+- [x] Mise à jour globale sans droits root : les mises à jour DNF ignorées sont annoncées, Flatpak est traité, et le code de sortie est `1`.
+  - [ ] **Dans Blue Hub :** demander les droits root (fenêtre de mot de passe) avec `pkexec`, seulement pour ce qui touche au système.
+    - DNF : `pkexec /usr/bin/abpm update -y --progress --dnf`
+    - Flatpak : `abpm update -y --progress --flatpak`, **sans** `pkexec`, sinon les applications de l'utilisateur ne sont pas vues (root a son propre dossier personnel).
+    - Même règle pour `install`, `remove`, `repo enable/disable/add` et `clean`.
+    - Gérer les codes de `pkexec` : `126` (fenêtre fermée) et `127` (autorisation refusée).
+  - [ ] Fournir avec abpm une action polkit (`/usr/share/polkit-1/actions/`) : message clair et mot de passe gardé quelques minutes (`auth_admin_keep`).
 - [x] `abpm update a.b` : un nom avec un point partait toujours vers Flatpak. Les paquets RPM installés (ex: `python3.14`) vont maintenant à DNF (syntaxe vérifiée le 19/12/2026).
-  - [ ] Recompiler, puis tester `update python3.14` et le code de sortie de `clean all` sans root.
+  - [x] Recompiler (réussi le 19/12/2026).
+  - [ ] Tester `update python3.14` et le code de sortie de `clean all` sans root.
 - [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
 - [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
 - [x] Codes de sortie : `clean` en échec, commande inconnue et option invalide renvoient `1`.
 - [x] **Flatpak utilisateur jamais mis à jour** : `update()` traite maintenant l'installation système puis l'installation utilisateur (code du 18/12/2026, syntaxe vérifiée).
-  - [ ] Recompiler, puis tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
+  - [x] Recompiler (réussi le 19/12/2026).
+  - [ ] Tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
 - [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
 - [x] Branche Flatpak `stable` codée en dur : la vraie branche est utilisée à la désinstallation ; à l'installation, `stable` est préférée, sinon la branche disponible.
 - [ ] `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.

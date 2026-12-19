@@ -5,6 +5,7 @@
 #include "abpm/core/validation.hpp"
 
 #include <libdnf5/base/base.hpp>
+#include <libdnf5/conf/vars.hpp>
 #include <libdnf5/repo/repo_sack.hpp>
 #include <libdnf5/repo/repo_query.hpp>
 #include <libdnf5/repo/repo.hpp>
@@ -240,26 +241,38 @@ bool RepoBackend::disable_repo(const std::string& repo_id) {
 
 namespace {
 
-// 1. Récupération de la version Fedora de base depuis /etc/os-release
+// 1. Version de Fedora utilisée par les dépôts (vide si inconnue)
 std::string get_fedora_base_version() {
+    // Une version Fedora a 2 ou 3 chiffres : écarte "2026", la version d'Arrera Blue OS
+    auto is_fedora_version = [](const std::string& v) {
+        return v.size() >= 2 && v.size() <= 3 && v.find_first_not_of("0123456789") == std::string::npos;
+    };
+
+    // Source principale : le $releasever de libdnf5, celui des dépôts Fedora eux-mêmes
+    try {
+        libdnf5::Base base;
+        base.load_config();
+        base.setup();
+        auto vars = base.get_vars();
+        if (vars->contains("releasever") && is_fedora_version(vars->get_value("releasever"))) {
+            return vars->get_value("releasever");
+        }
+    } catch (const std::exception& e) {
+        Logger::warning(std::string("Version Fedora illisible via DNF : ") + e.what());
+    }
+
+    // Repli : /etc/os-release
     std::ifstream os_file("/etc/os-release");
-    if (os_file.is_open()) {
-        std::string line;
-        while (std::getline(os_file, line)) {
-            if (line.rfind("REDHAT_SUPPORT_PRODUCT_VERSION=", 0) == 0 ||
-                line.rfind("REDHAT_BUGZILLA_PRODUCT_VERSION=", 0) == 0) {
-                auto eq = line.find('=');
-                if (eq != std::string::npos) {
-                    std::string ver = line.substr(eq + 1);
-                    ver.erase(std::remove(ver.begin(), ver.end(), '\"'), ver.end());
-                    ver.erase(std::remove(ver.begin(), ver.end(), '\''), ver.end());
-                    ver.erase(std::remove_if(ver.begin(), ver.end(), ::isspace), ver.end());
-                    if (!ver.empty()) return ver;
-                }
-            }
+    std::string line;
+    while (std::getline(os_file, line)) {
+        if (line.starts_with("REDHAT_SUPPORT_PRODUCT_VERSION=") ||
+            line.starts_with("REDHAT_BUGZILLA_PRODUCT_VERSION=")) {
+            std::string ver = line.substr(line.find('=') + 1);
+            std::erase_if(ver, [](unsigned char c) { return c == '"' || c == '\'' || std::isspace(c); });
+            if (is_fedora_version(ver)) return ver;
         }
     }
-    return "44"; // Socle Arrera Blue OS 2026
+    return "";
 }
 
 // 2. Détection de l'architecture machine
@@ -371,6 +384,10 @@ bool RepoBackend::add_repo(const std::string& url_or_file) {
 
         std::string copr_full = copr.owner + "/" + copr.project;
         std::string fedora_ver = get_fedora_base_version();
+        if (fedora_ver.empty()) {
+            Logger::error("Version de Fedora introuvable : impossible de choisir le bon dépôt Copr.");
+            return false;
+        }
         std::string arch = get_system_arch();
         std::string chroot = "fedora-" + fedora_ver + "-" + arch;
 

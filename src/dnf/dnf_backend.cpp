@@ -137,17 +137,49 @@ private:
 
 class AbpmRepoCallbacks : public libdnf5::repo::RepoCallbacks {
 public:
+    explicit AbpmRepoCallbacks(bool assumeyes) : m_assumeyes(assumeyes) {}
+
     bool repokey_import(const libdnf5::rpm::KeyInfo & key_info) override {
-        Logger::info("Importation de la clé GPG du dépôt (" + key_info.get_short_key_id() + ")...");
-        return true;
+        std::string owner;
+        for (const auto& user : key_info.get_user_ids()) {
+            owner += (owner.empty() ? "" : ", ") + user;
+        }
+        Logger::warning("Nouvelle clé GPG de dépôt à importer :");
+        Logger::warning("  • Propriétaire : " + (owner.empty() ? "inconnu" : owner));
+        Logger::warning("  • Empreinte    : " + key_info.get_fingerprint());
+        Logger::warning("  • Source       : " + key_info.get_url());
+
+        if (m_assumeyes) {
+            Logger::warning("Clé acceptée automatiquement (option -y ou --progress).");
+            return true;
+        }
+        return Logger::confirm("Faites-vous confiance à cette clé ?", false);
     }
+
+private:
+    bool m_assumeyes;
 };
 
-void setup_repo_callbacks(libdnf5::Base& base) {
+void setup_repo_callbacks(libdnf5::Base& base, bool assumeyes) {
     libdnf5::repo::RepoQuery q(base);
     for (auto& repo : q) {
-        repo->set_callbacks(std::make_unique<AbpmRepoCallbacks>());
+        repo->set_callbacks(std::make_unique<AbpmRepoCallbacks>(assumeyes));
     }
+}
+
+// Vrai si une partie de la demande n'a pas pu être résolue (paquet introuvable, conflit, protection...)
+bool has_goal_problems(libdnf5::base::Transaction& transaction) {
+    if (transaction.get_problems() == libdnf5::GoalProblem::NO_PROBLEM) return false;
+
+    std::string msg = "Demande DNF impossible à satisfaire entièrement : rien n'a été modifié.";
+    Logger::error(msg);
+    for (const auto& log : transaction.get_resolve_logs_as_strings()) {
+        Logger::error("  " + log);
+        msg += " " + log;
+    }
+    std::replace(msg.begin(), msg.end(), '\n', ' ');
+    ProgressEmitter::emit_error(msg);
+    return true;
 }
 
 void log_transaction_errors(libdnf5::base::Transaction& transaction,
@@ -364,7 +396,7 @@ std::vector<UpdateInfo> DnfBackend::check_updates(bool silent) {
 }
 
 
-bool DnfBackend::update(const std::vector<std::string>& target_packages) {
+bool DnfBackend::update(const std::vector<std::string>& target_packages, bool assumeyes) {
     try {
         ProgressEmitter::emit(0, "Initialisation de la mise à jour DNF...");
         libdnf5::Base base;
@@ -373,7 +405,7 @@ bool DnfBackend::update(const std::vector<std::string>& target_packages) {
 
         auto repo_sack = base.get_repo_sack();
         repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base);
+        setup_repo_callbacks(base, assumeyes);
         base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
         repo_sack->load_repos();
 
@@ -429,6 +461,8 @@ bool DnfBackend::update(const std::vector<std::string>& target_packages) {
             ProgressEmitter::emit(100, "Tous les paquets système DNF sont déjà à jour");
             return true;
         }
+
+        if (!target_packages.empty() && has_goal_problems(transaction)) return false;
 
         auto count = transaction.get_transaction_packages_count();
         if (!ProgressEmitter::is_enabled()) {
@@ -495,7 +529,7 @@ bool DnfBackend::install(const std::vector<std::string>& package_names, bool ass
         base.setup();
         auto repo_sack = base.get_repo_sack();
         repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base);
+        setup_repo_callbacks(base, assumeyes);
         base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
         repo_sack->load_repos();
 
@@ -551,6 +585,8 @@ bool DnfBackend::install(const std::vector<std::string>& package_names, bool ass
             }
             return false;
         }
+
+        if (has_goal_problems(transaction)) return false;
 
         // 3. Affichage si mode interactif classique
         auto tx_packages = transaction.get_transaction_packages();
@@ -704,6 +740,8 @@ bool DnfBackend::remove(const std::vector<std::string>& package_names) {
             return false;
         }
 
+        if (has_goal_problems(transaction)) return false;
+
         // Vérifier si d'autres paquets vont être supprimés en cascade
         auto tx_packages = transaction.get_transaction_packages();
         if (!ProgressEmitter::is_enabled() && tx_packages.size() > package_names.size()) {
@@ -800,7 +838,7 @@ bool DnfBackend::install_local_rpm(const std::vector<std::string>& file_paths, b
         ProgressEmitter::emit(5, "Analyse et résolution des dépendances des RPM locaux...");
         auto repo_sack = base.get_repo_sack();
         repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base);
+        setup_repo_callbacks(base, assumeyes);
         base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
         repo_sack->load_repos();
 
@@ -818,6 +856,8 @@ bool DnfBackend::install_local_rpm(const std::vector<std::string>& file_paths, b
             Logger::error("Impossible de résoudre l'installation de ces fichiers RPM.");
             return false;
         }
+
+        if (has_goal_problems(transaction)) return false;
 
         // Afficher ce qui va être installé (les paquets locaux + dépendances)
         auto tx_packages = transaction.get_transaction_packages();

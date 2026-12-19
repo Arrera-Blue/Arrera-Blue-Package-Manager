@@ -849,13 +849,21 @@ int main(int argc, char* argv[]) {
 
         case CommandType::CONFIG: {
             if (options.arguments.empty()) {
-                Logger::error("Sous-commande config manquante : 'get' ou 'set'.");
+                Logger::error("Sous-commande config manquante : 'list', 'get' ou 'set'.");
                 return 1;
             }
 
             const auto& subcmd = options.arguments[0];
 
-            if (subcmd == "get") {
+            if (subcmd == "list") {
+                if (options.json_output) {
+                    std::cout << ConfigBackend::to_json();
+                } else {
+                    std::cout << "auto-update = " << ConfigBackend::get("auto-update") << "\n"
+                              << "auto-update-frequency = " << ConfigBackend::get("auto-update-frequency") << "\n";
+                }
+                break;
+            } else if (subcmd == "get") {
                 if (options.arguments.size() < 2) {
                     Logger::error("Utilisation : abpm config get <cle>");
                     return 1;
@@ -871,7 +879,7 @@ int main(int argc, char* argv[]) {
                 if (!ConfigBackend::set(options.arguments[1], options.arguments[2])) return 1;
                 break;
             } else {
-                Logger::error("Sous-commande config inconnue : '" + subcmd + "'. Utilisez get ou set.");
+                Logger::error("Sous-commande config inconnue : '" + subcmd + "'. Utilisez list, get ou set.");
                 return 1;
             }
         }

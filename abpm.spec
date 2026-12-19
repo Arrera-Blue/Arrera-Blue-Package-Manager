@@ -19,6 +19,7 @@ BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(libcurl)
 BuildRequires:  pkgconfig(json-glib-1.0)
 BuildRequires: pkgconfig(appstream)
+BuildRequires:  systemd-rpm-macros
 
 Requires:       libdnf5
 Requires:       flatpak
@@ -28,6 +29,7 @@ Requires:       libcurl
 Requires:       json-glib
 Requires:       fuse-libs
 Requires:       squashfs-tools
+%{?systemd_requires}
 Requires:       appstream
 
 # Recommends pour l'intégration complète sous Arrera Blue OS
@@ -69,9 +71,21 @@ alias dnf='echo -e "\033[1;33m[Arrera Blue OS]\033[0m DNF est géré par abpm. U
 alias flatpak='echo -e "\033[1;33m[Arrera Blue OS]\033[0m Flatpak est géré par abpm. Utilisez : \033[1;32mabpm\033[0m (ou /usr/bin/flatpak pour forcer)"; false'
 EOF
 
+%post
+%systemd_post abpm-auto-update.timer
+
+%preun
+%systemd_preun abpm-auto-update.timer
+
+%postun
+%systemd_postun abpm-auto-update.timer
+
 %files
 %doc README.md documentation.md
 %{_bindir}/abpm
+%{_unitdir}/abpm-auto-update.service
+%{_unitdir}/abpm-auto-update.timer
+%{_presetdir}/90-abpm.preset
 %config(noreplace) %{_sysconfdir}/profile.d/abpm-aliases.sh
 %dir %{_sysconfdir}/abpm
 %dir %{_localstatedir}/lib/abpm

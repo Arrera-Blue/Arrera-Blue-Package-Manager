@@ -453,23 +453,36 @@ sudo abpm repo add /path/to/custom.repo
 
 ### 9. Configuration & Automatic Updates (`abpm config`)
 
-Manages ABPM system settings stored in `/etc/abpm/abpm.conf` (root) or `~/.config/abpm/abpm.conf` (user).
+Manages ABPM settings. Automatic update settings apply to the whole system and require root. Other keys are stored in `/etc/abpm/abpm.conf` (root) or `~/.config/abpm/abpm.conf` (user); the user's value takes priority.
+
+#### `abpm config list [--json]`
+Shows the automatic update settings. The JSON output is intended for Blue Hub.
+```json
+{
+  "auto_update": true,
+  "auto_update_frequency": "daily",
+  "auto_update_frequencies": ["daily", "weekly", "monthly"]
+}
+```
 
 #### `abpm config get <KEY>`
-Reads a configuration value. If `auto-update` is queried and not explicitly defined, it defaults to `true`.
+Reads a configuration value. `auto-update` reports the actual state of the systemd timer.
 ```bash
 abpm config get auto-update
 ```
 
 #### `abpm config set <KEY> <VALUE>`
-Sets a configuration key. When setting `auto-update` to `true` or `false`, ABPM automatically enables or disables the systemd timer `abpm-auto-update.timer`.
+Sets a configuration key.
 ```bash
-# Disable automatic background updates
+# Disable or re-enable automatic background updates
 sudo abpm config set auto-update false
-
-# Re-enable automatic background updates
 sudo abpm config set auto-update true
+
+# Choose how often they run: daily (default), weekly or monthly
+sudo abpm config set auto-update-frequency weekly
 ```
+
+Automatic updates are run by `abpm-auto-update.timer` and cover DNF packages and system-wide Flatpaks, not Flatpaks installed by a single user. A run that comes due on battery power is skipped until the next scheduled one. To read the log: `journalctl -u abpm-auto-update.service`.
 
 ---
 

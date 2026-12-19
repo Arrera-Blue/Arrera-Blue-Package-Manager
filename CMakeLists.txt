@@ -62,3 +62,11 @@ target_link_libraries(abpm PRIVATE
 # Installation standard GNU (pour le packaging RPM et make install)
 include(GNUInstallDirs)
 install(TARGETS abpm DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# Mises à jour automatiques (service, timer et activation par défaut)
+install(FILES
+    data/systemd/abpm-auto-update.service
+    data/systemd/abpm-auto-update.timer
+    DESTINATION lib/systemd/system
+)
+install(FILES data/systemd/90-abpm.preset DESTINATION lib/systemd/system-preset)

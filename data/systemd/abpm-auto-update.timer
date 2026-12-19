@@ -1,0 +1,11 @@
+[Unit]
+Description=Planification des mises à jour automatiques d'Arrera Blue (abpm)
+
+[Timer]
+# Fréquence par défaut, remplacée par "abpm config set auto-update-frequency ..."
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

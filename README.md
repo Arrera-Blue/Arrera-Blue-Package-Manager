@@ -77,8 +77,12 @@
 
 ### Configuration & Mises à Jour Automatiques (Config)
 
+- `config list [--json]` : Affiche les réglages des mises à jour automatiques (le JSON est destiné à **Blue Hub**).
 - `config get [CLE]` : Affiche la valeur courante d'une clé de configuration (ex: `config get auto-update`).
-- `config set [CLE] [VALEUR]` : Modifie une option de configuration (ex: `config set auto-update false`). Pour `auto-update`, synchronise automatiquement le timer systemd `abpm-auto-update.timer` (`enable --now` ou `disable --now`).
+- `config set auto-update [true|false]` : Active ou désactive les mises à jour automatiques (timer systemd `abpm-auto-update.timer`). *(Nécessite sudo)*
+- `config set auto-update-frequency [daily|weekly|monthly]` : Choisit leur fréquence. *(Nécessite sudo)*
+
+Les mises à jour automatiques couvrent les paquets DNF et les Flatpak système, pas les Flatpak installés par un utilisateur. Elles ne démarrent pas sur batterie.
 
 ### Options de Portée (Scope)
 

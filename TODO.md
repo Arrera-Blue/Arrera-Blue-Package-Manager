@@ -111,11 +111,15 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - Limite : les AppImage de type 1 (anciennes) ou sans SquashFS ont l'icône par défaut.
 
 ## 🟠 Important [lu, sauf mention]
-- [ ] **(Prochaine étape) Les mises à jour automatiques n'existent pas** : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché.
+- [x] **Les mises à jour automatiques n'existaient pas** (code appliqué le 19/12/2026, syntaxe vérifiée) : `config set auto-update` pilote `abpm-auto-update.timer`, absent de tous les dépôts. L'erreur est masquée et un succès est affiché.
   - **Décision du 19/12/2026 :** abpm fournit le service et le timer systemd. Activation et fréquence (`daily`, `weekly`, `monthly`) réglables avec `abpm config`, et depuis Blue Hub.
+  - [x] Recompiler tout le projet avec ce code (réussi le 19/12/2026).
+  - [ ] Tester avec le RPM installé : activer, désactiver, changer la fréquence (`systemctl list-timers abpm-auto-update.timer`), puis lancer `sudo systemctl start abpm-auto-update.service` et lire `journalctl -u abpm-auto-update.service`.
+  - [ ] Machines ayant déjà abpm : le timer n'est pas activé par la mise à jour du RPM, lancer une fois `sudo abpm config set auto-update true`.
+  - [ ] Limite : une mise à jour prévue pendant que l'ordinateur est sur batterie est sautée jusqu'à la date suivante (gênant en `monthly`).
   - [ ] **Dans Blue Hub :** lire les réglages avec `abpm config list --json`, les modifier avec `pkexec /usr/bin/abpm config set auto-update <true|false>` et `... auto-update-frequency <daily|weekly|monthly>`.
   - [ ] Plus tard : mettre aussi à jour les Flatpak de l'utilisateur (un service système ne voit pas son dossier personnel).
-- [ ] `config` : un utilisateur écrit dans `~/.config` mais relit `/etc/abpm/abpm.conf` en premier.
+- [x] `config` : un utilisateur écrivait dans `~/.config` mais relisait `/etc/abpm/abpm.conf` en premier. Son réglage passe maintenant avant celui du système (testé le 19/12/2026).
 - [x] **Paquets introuvables ignorés** : `install`, `install --rpm`, `remove` et `update` ciblé s'arrêtent si `transaction.get_problems()` signale un problème, avec l'explication (code du 19/12/2026, syntaxe vérifiée avec les vrais en-têtes).
   - [x] Recompiler (réussi le 19/12/2026).
   - [ ] Tester `sudo abpm install --dnf <paquet valide> nexistepas` : rien ne doit être installé.
@@ -134,7 +138,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [x] Recompiler (réussi le 19/12/2026).
   - [ ] Tester `update python3.14` et le code de sortie de `clean all` sans root.
 - [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
-- [ ] Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
+- [ ] **(Prochaine étape)** Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
 - [x] Codes de sortie : `clean` en échec, commande inconnue et option invalide renvoient `1`.
 - [x] **Flatpak utilisateur jamais mis à jour** : `update()` traite maintenant l'installation système puis l'installation utilisateur (code du 18/12/2026, syntaxe vérifiée).

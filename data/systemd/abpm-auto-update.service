@@ -1,0 +1,13 @@
+[Unit]
+Description=Mises à jour automatiques d'Arrera Blue (abpm)
+Documentation=https://github.com/Arrera-Blue/Arrera-Blue-Package-Manager
+Wants=network-online.target
+After=network-online.target
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-inhibit --what=shutdown:sleep --who=abpm --why="Mise à jour du système en cours" /usr/bin/abpm update -y
+Nice=19
+IOSchedulingClass=idle
+TimeoutStopSec=10min

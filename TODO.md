@@ -74,6 +74,17 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] Incrémenter la version et noter le retrait dans le `%changelog` de `abpm.spec` (sans modifier l'entrée 2026.1.11).
 - [ ] Une fois terminé, supprimer les sections 1 et 2 de ce fichier.
 
+## Étapes restantes (au 19/12/2026)
+- [ ] 16. `install --flatpak --user` pour le seul utilisateur
+- [ ] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
+- [ ] 18. Action polkit
+- [ ] 19. `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
+- [ ] 20. Numéro de version écrit à un seul endroit
+- [ ] 21. Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
+- [ ] 22. CI : compilation automatique
+- [ ] 23. Nouvelle version : numéro, changelog, nettoyage de ce fichier
+- [ ] 24. Tests unitaires
+
 ## 🔴 À corriger en premier
 - [x] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé] (corrigé le 18/12/2026)
   - **Où :** `src/archive/archive_backend.cpp`, `install()` et `parse_archive_filename()`
@@ -170,4 +181,12 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
 - [ ] Ajouter `LICENSE` et `%license`.
 - [ ] `bluid_local.sh` : faute de nom, pas de shebang.
-- [ ] Ajouter des tests, au minimum sur l'analyse des noms, l'extraction et les manifestes, et une CI.
+- [ ] **CI (étape 22) :** compiler `abpm` automatiquement à chaque push.
+- [ ] **Tests unitaires (étape 24) :** dossier `tests/`, lancés avec `ctest`, puis par la CI. Toujours dans un faux dossier personnel, jamais dans le vrai.
+  - [ ] Noms d'archives et d'AppImage (`...tar.gz`, versions, suffixes x86_64 et arm64).
+  - [ ] Extraction : chemins absolus, `..`, liens symboliques, archive abîmée.
+  - [ ] Installation, réinstallation et suppression d'une archive, sans remplacer une commande existante.
+  - [ ] Registres JSON : caractères spéciaux, ancien format, fichier abîmé.
+  - [ ] Architecture : arm64 refusé sur x86_64, archive contenant plusieurs architectures.
+  - [ ] Ligne de commande : options inconnues, `--`, fichiers reconnus à leur extension.
+  - [ ] Contrôles des dépôts (identifiants, noms Copr, adresses) et réglages de `config`.

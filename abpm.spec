@@ -1,5 +1,5 @@
 Name:           abpm
-Version:        2026.1.11
+Version:        2026.1.12
 Release:        1%{?dist}
 Summary:        Arrera Blue Package Manager - Unified package manager for Arrera Blue OS
 Summary(fr):    Gestionnaire de paquets unifié pour Arrera Blue OS
@@ -89,6 +89,25 @@ install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/prof
 %dir /opt/applications/.icons
 
 %changelog
+* Sat Dec 19 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.12-1
+- Securite : une archive au nom piege (ex: "...tar.gz") ne peut plus effacer le dossier personnel, et une archive ne peut plus ecrire hors du dossier de son application.
+- Securite : les archives et AppImage ne remplacent plus les commandes ni les lanceurs existants.
+- Securite : une AppImage n'est plus executee pour lire son icone (lecture avec unsquashfs, nouvelle dependance squashfs-tools).
+- Securite : abpm repo n'utilise plus de shell et controle les identifiants, noms Copr et adresses.
+- Retrait du deverrouillage du noyau Fedora pour kernel-cachyos (changement de noyau abandonne dans Lynx).
+- Mises a jour automatiques reelles (service et timer systemd), reglables avec abpm config (auto-update, auto-update-frequency) et lisibles avec config list --json.
+- Action polkit pour les droits administrateur depuis Blue Hub.
+- Refus des archives et AppImage prevues pour une autre architecture, et noms arm64 reconnus.
+- abpm install reconnait les fichiers .rpm, .AppImage et archives a leur extension.
+- Flatpak : mise a jour des applications de l'utilisateur, install --user, suppression dans la bonne portee et branches autres que stable.
+- DNF : une operation s'arrete si un paquet est introuvable, et le detail des cles GPG est affiche.
+- Reinstallation d'une archive : l'ancienne version est gardee en cas d'echec.
+- Registres archives.json et appimages.json lus et ecrits avec json-glib, sans perte en cas d'interruption.
+- Codes de sortie corriges, options inconnues refusees, flux --progress sans lignes parasites.
+- Prise en charge des depots Copr de groupe (@groupe/projet).
+- Le blocage de dnf et flatpak dans le terminal s'applique aussi apres sudo.
+- Ajout de la licence GPL 3 et des regles de contribution.
+
 * Fri Nov 27 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.11-1
 - Rend abpm remove --dnf 100 % hors-ligne (chargement uniquement du depot SYSTEM sans reseau).
 - Deverrouillage securise de protected_packages pour kernel-core lorsqu'un noyau alternatif (kernel-cachyos) est installe tout en conservant protect_running_kernel.

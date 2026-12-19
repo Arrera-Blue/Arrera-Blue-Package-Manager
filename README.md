@@ -122,8 +122,7 @@ Le script d'installation configure automatiquement les bibliothèques C++ et les
 ### 2. Compilation locale avec CMake
 
 ```bash
-cmake -B build -S .
-cmake --build build -j$(nproc)
+./build_local.sh
 ./build/abpm --version
 ```
 
@@ -148,3 +147,12 @@ sudo dnf copr enable <utilisateur>/<projet>
 sudo dnf install abpm
 ```
 
+## Licence
+
+Copyright (C) 2026 Baptiste Pauchet
+
+`abpm` est un logiciel libre, distribué sous licence [GPL 3 ou ultérieure](LICENSE). Vous pouvez l'utiliser, le modifier et le redistribuer. Si vous distribuez une version modifiée, vous devez le faire sous la même licence et fournir son code source.
+
+`abpm` est fourni sans aucune garantie.
+
+L'auteur se réserve le droit de proposer aussi `abpm` sous une autre licence, y compris commerciale. Pour contribuer, lisez [CONTRIBUTING.md](CONTRIBUTING.md).

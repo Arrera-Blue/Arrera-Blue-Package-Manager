@@ -80,8 +80,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] 18. Action polkit
 - [x] 19. `abpm-aliases.sh` : blocage de `dnf` et `flatpak` gardé, et étendu à `sudo dnf` et `sudo flatpak`
 - [x] 20. Numéro de version écrit à un seul endroit
-- [ ] 21. **(Prochaine étape)** Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
-- [ ] 22. CI : compilation automatique
+- [x] 21. Finitions : documentation de `discover`, `LICENSE`, `build_local.sh`
+- [ ] 22. **(Prochaine étape)** CI : compilation automatique
 - [ ] 23. Nouvelle version : numéro, changelog, nettoyage de ce fichier
 - [ ] 24. Tests unitaires
 
@@ -189,9 +189,11 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [ ] Vérifier que Blue Hub et Lynx ne passent aucune option inconnue d'`abpm`.
 - [x] Numéro de version répété dans plusieurs fichiers : il n'est plus écrit que dans `abpm.spec` (ligne `Version:`), et CMake le transmet au code (19/12/2026).
   - [ ] Recompiler et vérifier `./build/abpm --version`.
-- [ ] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
-- [ ] Ajouter `LICENSE` et `%license`.
-- [ ] `bluid_local.sh` : faute de nom, pas de shebang.
+- [x] `documentation.md` : `discover` y est décrit avec une priorité DNF, alors que le code mélange 50 % DNF et 50 % Flathub.
+- [x] `LICENSE` (texte officiel de la GPL 3) et `%license` ajoutés (19/12/2026).
+  - **Décision du 19/12/2026 :** GPL 3 ou ultérieure, copyright Baptiste Pauchet, qui garde la possibilité d'une version commerciale. `CONTRIBUTING.md` demande donc l'accord de chaque contributeur.
+  - [ ] Faire relire `CONTRIBUTING.md` par un juriste avant toute version commerciale.
+- [x] `bluid_local.sh` renommé en `build_local.sh`, avec shebang et configuration automatique.
 - [ ] **CI (étape 22) :** compiler `abpm` automatiquement à chaque push.
 - [ ] **Tests unitaires (étape 24) :** dossier `tests/`, lancés avec `ctest`, puis par la CI. Toujours dans un faux dossier personnel, jamais dans le vrai.
   - [ ] Noms d'archives et d'AppImage (`...tar.gz`, versions, suffixes x86_64 et arm64).

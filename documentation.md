@@ -239,16 +239,16 @@ abpm search --flatpak kdenlive
 ### 5. Discover (Trending Applications)
 
 #### `abpm discover [OPTIONS]`
-Discovers and lists trending desktop applications from Flathub with automatic, high-performance DNF priority resolution.
+Lists desktop applications to discover, from DNF (AppStream catalog) and from Flathub (trending collection).
 
 This command is designed both for CLI exploration and as the backend engine for **Blue Hub** (the Arrera Blue OS Software Center).
 
-#### Source Resolution Logic (DNF Priority)
-For each trending application:
-1. `abpm` resolves candidate RPM package names (e.g. `org.videolan.VLC` -> `vlc`, `org.gimp.GIMP` -> `gimp`).
-2. It queries available packages in the DNF repository cache via `libdnf5` in a single batch lookup (~150ms).
-3. If available in DNF repositories: `"source": "dnf"`, `"package": "<rpm_name>"`.
-4. If exclusive to Flathub: `"source": "flatpak"`, `"package": "<flatpak_id>"`.
+#### Source Selection
+By default, each page is split between the two sources:
+1. The first half (rounded up) comes from DNF: graphical applications of the AppStream catalog whose package is available in the enabled repositories (`"source": "dnf"`, `"package": "<rpm_name>"`).
+2. The second half comes from Flathub's trending applications (`"source": "flatpak"`, `"package": "<flatpak_id>"`).
+
+The two lists are not merged: an application available in both can appear twice. If one source returns fewer applications, the other does not fill the gap. Use `--dnf` or `--flatpak` to query a single source.
 
 #### CLI Options
 | Option | Type | Default | Description |

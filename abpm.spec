@@ -75,6 +75,7 @@ install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/prof
 %systemd_postun abpm-auto-update.timer
 
 %files
+%license LICENSE
 %doc README.md documentation.md
 %{_bindir}/abpm
 %{_unitdir}/abpm-auto-update.service

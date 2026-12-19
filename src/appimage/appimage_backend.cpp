@@ -2,6 +2,7 @@
 #include "abpm/dnf/dnf_backend.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
+#include "abpm/core/architecture.hpp"
 #include "abpm/core/integration.hpp"
 #include "abpm/core/manifest.hpp"
 #include "abpm/core/process.hpp"
@@ -78,7 +79,8 @@ std::pair<std::string, std::string> parse_appimage_filename(const std::string& f
     const std::vector<std::string> arch_suffixes = {
         "-x86_64", "_x86_64", ".x86_64",
         "-amd64", "_amd64", ".amd64",
-        "-aarch64", "_aarch64",
+        "-aarch64", "_aarch64", ".aarch64",
+        "-arm64", "_arm64", ".arm64",
         "-i386", "-x86"
     };
     for (const auto& suffix : arch_suffixes) {
@@ -295,6 +297,18 @@ bool AppImageBackend::install(const std::string& file_path, bool assumeyes, cons
     }
     auto paths = get_paths(scope);
 
+    // Refuser une AppImage prévue pour un autre processeur
+    const std::string arch = core::elf_architecture(file_path);
+    if (!arch.empty() && !core::can_run_architecture(arch)) {
+        std::string msg = "Cette AppImage est prévue pour l'architecture " + arch +
+                          ", mais cet ordinateur est en " + core::host_architecture() + ".";
+        ProgressEmitter::emit_error(msg);
+        if (!ProgressEmitter::is_enabled()) {
+            Logger::error(msg);
+        }
+        return false;
+    }
+
     // Vérification intelligente de la présence de FUSE (fuse-libs)
     if (!dnf::DnfBackend::is_installed("fuse-libs")) {
         if (!ProgressEmitter::is_enabled()) {
@@ -462,7 +476,7 @@ std::vector<PackageInfo> AppImageBackend::list_installed(cli::ScopeFilter scope)
             info.name = r.name;
             info.id = r.file_path;
             info.version = r.version;
-            info.arch = "x86_64";
+            info.arch = core::installed_architecture(r.file_path);
             info.source = PackageSource::APPIMAGE;
             info.origin = "appimage (user)";
             info.is_system = false;
@@ -479,7 +493,7 @@ std::vector<PackageInfo> AppImageBackend::list_installed(cli::ScopeFilter scope)
             info.name = r.name;
             info.id = r.file_path;
             info.version = r.version;
-            info.arch = "x86_64";
+            info.arch = core::installed_architecture(r.file_path);
             info.source = PackageSource::APPIMAGE;
             info.origin = "appimage (système)";
             info.is_system = true;

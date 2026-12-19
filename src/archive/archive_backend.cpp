@@ -1,6 +1,7 @@
 #include "abpm/archive/archive_backend.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
+#include "abpm/core/architecture.hpp"
 #include "abpm/core/integration.hpp"
 #include "abpm/core/manifest.hpp"
 #include "abpm/core/progress_emitter.hpp"
@@ -91,7 +92,9 @@ std::pair<std::string, std::string> parse_archive_filename(const std::string& fi
         "-linux-x64", "-linux-x86_64", "_linux_x64",
         "-x86_64", "_x86_64", ".x86_64",
         "-amd64", "_amd64", ".amd64",
-        "-aarch64", "_aarch64", "-arm64",
+        "-linux-arm64", "-linux-aarch64", "_linux_arm64",
+        "-aarch64", "_aarch64", ".aarch64",
+        "-arm64", "_arm64", ".arm64",
         "-i386", "-x86"
     };
     for (const auto& suffix : arch_suffixes) {
@@ -282,6 +285,26 @@ bool is_helper_binary(const std::string& filename) {
         return true;
     }
     return false;
+}
+
+// Retire les programmes prévus pour une autre architecture.
+// Renvoie cette architecture si aucun programme ne peut fonctionner ici, sinon une chaîne vide.
+std::string filter_by_architecture(std::vector<fs::path>& binaries) {
+    std::string foreign;
+    bool has_native = false;
+    std::vector<fs::path> kept;
+    for (const auto& binary : binaries) {
+        const std::string arch = core::elf_architecture(binary);
+        if (!arch.empty() && !core::can_run_architecture(arch)) {
+            if (foreign.empty()) foreign = arch;
+            continue;
+        }
+        if (!arch.empty()) has_native = true;
+        kept.push_back(binary);
+    }
+    if (!foreign.empty() && !has_native) return foreign;
+    binaries = std::move(kept);
+    return "";
 }
 
 // Recherche tous les binaires exécutables légitimes dans l'archive
@@ -594,6 +617,16 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
             return false;
         }
 
+        // Refuser une archive prévue pour un autre processeur, avant de toucher à l'ancienne version
+        auto staged_binaries = find_executable_binaries(staging_dir, app_name);
+        const std::string foreign_arch = filter_by_architecture(staged_binaries);
+        if (!foreign_arch.empty()) {
+            std::error_code cleanup_ec;
+            fs::remove_all(staging_dir, cleanup_ec);
+            throw std::runtime_error("cette archive est prévue pour l'architecture " + foreign_arch +
+                                     ", mais cet ordinateur est en " + core::host_architecture() + ".");
+        }
+
         // Remplacement de l'ancienne version, avec retour arrière en cas d'échec
         const bool had_previous = fs::exists(target_app_dir);
         if (had_previous) {
@@ -616,6 +649,7 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
         // Recherche de fichiers .desktop déjà fournis dans l'archive
         auto bundled_desktops = find_bundled_desktop_files(target_app_dir);
         auto candidate_binaries = find_executable_binaries(target_app_dir, app_name);
+        filter_by_architecture(candidate_binaries);
 
         std::vector<std::string> created_symlinks;
         std::vector<std::string> created_desktops;
@@ -905,7 +939,7 @@ std::vector<PackageInfo> ArchiveBackend::list_installed(cli::ScopeFilter scope) 
             info.name = r.name;
             info.id = r.install_dir;
             info.version = r.version;
-            info.arch = "x86_64";
+            info.arch = core::installed_architecture(r.binary_path);
             info.source = PackageSource::TAR;
             info.origin = "archive (user)";
             info.is_system = false;
@@ -922,7 +956,7 @@ std::vector<PackageInfo> ArchiveBackend::list_installed(cli::ScopeFilter scope) 
             info.name = r.name;
             info.id = r.install_dir;
             info.version = r.version;
-            info.arch = "x86_64";
+            info.arch = core::installed_architecture(r.binary_path);
             info.source = PackageSource::TAR;
             info.origin = "archive (système)";
             info.is_system = true;

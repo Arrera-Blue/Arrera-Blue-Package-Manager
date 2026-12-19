@@ -137,9 +137,14 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] `abpm update a.b` : un nom avec un point partait toujours vers Flatpak. Les paquets RPM installés (ex: `python3.14`) vont maintenant à DNF (syntaxe vérifiée le 19/12/2026).
   - [x] Recompiler (réussi le 19/12/2026).
   - [ ] Tester `update python3.14` et le code de sortie de `clean all` sans root.
-- [ ] **(Prochaine étape)** Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
+- [x] Architecture des archives et AppImage : elle était affichée `x86_64` en dur. Elle est maintenant lue dans l'en-tête ELF (`include/abpm/core/architecture.hpp`, appliqué le 19/12/2026). Arrera Blue n'existe qu'en x86_64 et arm64.
+  - [x] Une archive ou une AppImage prévue pour un autre processeur est refusée, et l'ancienne version gardée. Testé avec le vrai code des archives ; syntaxe seulement pour les AppImage.
+  - [x] Noms arm64 reconnus (`app-linux-arm64.tar.gz` donne `app`).
+  - [x] Recompiler tout le projet avec ce code (réussi le 19/12/2026).
+  - [ ] Limite : des programmes rangés seulement dans `lib/` ne sont pas examinés.
+  - [ ] Tester `abpm` sur une vraie machine arm64.
 - [x] Fichiers `archives.json`/`appimages.json` : ils étaient lus ligne par ligne et écrits sans échappement. Corrigé le 19/12/2026 avec json-glib dans `src/core/manifest.cpp` (écriture atomique, échec signalé, registre abîmé jamais écrasé). Testé avec le vrai code des archives dans un faux dossier personnel ; syntaxe seulement pour les AppImage et `abpm list`.
-  - [ ] Recompiler tout le projet avec ce code.
+  - [x] Recompiler tout le projet avec ce code (binaire du 19/12/2026, 10 h 53).
   - [ ] Tester `abpm list --json`, puis l'installation et la suppression d'une AppImage.
   - [ ] Si l'enregistrement échoue en fin d'installation, les fichiers de l'application restent en place : mineur.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
@@ -149,6 +154,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [ ] Tester `check`, `update` et `remove` avec de vrais Flatpak système et utilisateur.
 - [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
 - [x] Branche Flatpak `stable` codée en dur : la vraie branche est utilisée à la désinstallation ; à l'installation, `stable` est préférée, sinon la branche disponible.
+- [ ] **(Prochaine étape)** `abpm install fichier.tar.gz` sans `--tar` cherche un paquet de ce nom : reconnaître les `.rpm`, `.AppImage` et archives à leur extension (code prêt, pas encore appliqué).
 - [ ] `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.

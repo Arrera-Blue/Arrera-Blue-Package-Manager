@@ -39,6 +39,7 @@ add_executable(abpm
     src/list/list_backend.cpp
     src/core/progress_emitter.cpp
     src/core/categorizer.cpp
+    src/core/manifest.cpp
     src/repo/repo_backend.cpp
     src/config/config_backend.cpp
 )

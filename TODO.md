@@ -137,8 +137,11 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] `abpm update a.b` : un nom avec un point partait toujours vers Flatpak. Les paquets RPM installés (ex: `python3.14`) vont maintenant à DNF (syntaxe vérifiée le 19/12/2026).
   - [x] Recompiler (réussi le 19/12/2026).
   - [ ] Tester `update python3.14` et le code de sortie de `clean all` sans root.
-- [ ] Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
-- [ ] **(Prochaine étape)** Fichiers `archives.json`/`appimages.json` lus ligne par ligne et écrits sans échappement. json-glib est disponible : l'utiliser, et écrire de façon atomique.
+- [ ] **(Prochaine étape)** Paquets listés avec l'architecture `x86_64` en dur pour les archives, même sur ARM.
+- [x] Fichiers `archives.json`/`appimages.json` : ils étaient lus ligne par ligne et écrits sans échappement. Corrigé le 19/12/2026 avec json-glib dans `src/core/manifest.cpp` (écriture atomique, échec signalé, registre abîmé jamais écrasé). Testé avec le vrai code des archives dans un faux dossier personnel ; syntaxe seulement pour les AppImage et `abpm list`.
+  - [ ] Recompiler tout le projet avec ce code.
+  - [ ] Tester `abpm list --json`, puis l'installation et la suppression d'une AppImage.
+  - [ ] Si l'enregistrement échoue en fin d'installation, les fichiers de l'application restent en place : mineur.
 - [x] Extraction : les erreurs en cours de lecture étaient ignorées, une archive abîmée pouvait être annoncée comme installée. Corrigé le 18/12/2026, ainsi que l'arrêt silencieux sur un nom de fichier accentué.
 - [x] Codes de sortie : `clean` en échec, commande inconnue et option invalide renvoient `1`.
 - [x] **Flatpak utilisateur jamais mis à jour** : `update()` traite maintenant l'installation système puis l'installation utilisateur (code du 18/12/2026, syntaxe vérifiée).

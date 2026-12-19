@@ -2,6 +2,7 @@
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
 #include "abpm/core/integration.hpp"
+#include "abpm/core/manifest.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -462,82 +463,40 @@ void remove_semicolon_paths(const std::string& paths_str) {
     }
 }
 
-// Lecture des enregistrements dans un fichier JSON simple
+// Lecture du registre des applications installées
 std::vector<ArchiveRecord> load_manifest(const fs::path& manifest_path, bool is_system) {
     std::vector<ArchiveRecord> records;
-    if (!fs::exists(manifest_path)) return records;
-
-    std::ifstream file(manifest_path);
-    if (!file.is_open()) return records;
-
-    std::string line;
-    ArchiveRecord current;
-    bool in_entry = false;
-
-    while (std::getline(file, line)) {
-        if (line.find('{') != std::string::npos) {
-            current = ArchiveRecord{};
-            current.is_system = is_system;
-            current.scope = is_system ? "system" : "user";
-            in_entry = true;
-        } else if (line.find('}') != std::string::npos) {
-            if (in_entry && !current.name.empty()) {
-                records.push_back(current);
-            }
-            in_entry = false;
-        } else if (in_entry) {
-            auto extract_val = [&](const std::string& key) -> std::string {
-                size_t kpos = line.find("\"" + key + "\"");
-                if (kpos == std::string::npos) return "";
-                size_t colon = line.find(':', kpos);
-                if (colon == std::string::npos) return "";
-                size_t first_quote = line.find('"', colon);
-                if (first_quote == std::string::npos) return "";
-                size_t second_quote = line.find('"', first_quote + 1);
-                if (second_quote == std::string::npos) return "";
-                return line.substr(first_quote + 1, second_quote - first_quote - 1);
-            };
-
-            if (line.find("\"name\"") != std::string::npos) current.name = extract_val("name");
-            else if (line.find("\"version\"") != std::string::npos) current.version = extract_val("version");
-            else if (line.find("\"install_dir\"") != std::string::npos) current.install_dir = extract_val("install_dir");
-            else if (line.find("\"binary_path\"") != std::string::npos) current.binary_path = extract_val("binary_path");
-            else if (line.find("\"symlink_path\"") != std::string::npos) current.symlink_path = extract_val("symlink_path");
-            else if (line.find("\"desktop_path\"") != std::string::npos) current.desktop_path = extract_val("desktop_path");
-            else if (line.find("\"icon_path\"") != std::string::npos) current.icon_path = extract_val("icon_path");
-            else if (line.find("\"scope\"") != std::string::npos) {
-                current.scope = extract_val("scope");
-                current.is_system = (current.scope == "system");
-            } else if (line.find("\"is_system\"") != std::string::npos) {
-                if (line.find("true") != std::string::npos) current.is_system = true;
-                else if (line.find("false") != std::string::npos) current.is_system = false;
-            }
-        }
+    for (auto& entry : core::read_manifest_or_warn(manifest_path)) {
+        ArchiveRecord r;
+        r.name = entry["name"];
+        if (!entry["version"].empty()) r.version = entry["version"];
+        r.install_dir = entry["install_dir"];
+        r.binary_path = entry["binary_path"];
+        r.symlink_path = entry["symlink_path"];
+        r.desktop_path = entry["desktop_path"];
+        r.icon_path = entry["icon_path"];
+        r.is_system = is_system;
+        r.scope = is_system ? "system" : "user";
+        records.push_back(std::move(r));
     }
     return records;
 }
 
-void save_manifest(const fs::path& manifest_path, const std::vector<ArchiveRecord>& records) {
-    fs::create_directories(manifest_path.parent_path());
-    std::ofstream file(manifest_path);
-    if (!file.is_open()) return;
-
-    file << "[\n";
-    for (size_t i = 0; i < records.size(); ++i) {
-        const auto& r = records[i];
-        file << "  {\n";
-        file << "    \"name\": \"" << r.name << "\",\n";
-        file << "    \"version\": \"" << r.version << "\",\n";
-        file << "    \"install_dir\": \"" << r.install_dir << "\",\n";
-        file << "    \"binary_path\": \"" << r.binary_path << "\",\n";
-        file << "    \"symlink_path\": \"" << r.symlink_path << "\",\n";
-        file << "    \"desktop_path\": \"" << r.desktop_path << "\",\n";
-        file << "    \"icon_path\": \"" << r.icon_path << "\",\n";
-        file << "    \"is_system\": " << (r.is_system ? "true" : "false") << ",\n";
-        file << "    \"scope\": \"" << (r.is_system ? "system" : "user") << "\"\n";
-        file << "  }" << (i + 1 < records.size() ? "," : "") << "\n";
+// Sauvegarde du registre (lève une exception en cas d'échec)
+void save_manifest(const fs::path& manifest_path, const std::vector<ArchiveRecord>& records, bool is_system) {
+    std::vector<core::ManifestEntry> entries;
+    for (const auto& r : records) {
+        entries.push_back({
+            {"name", r.name},
+            {"version", r.version},
+            {"install_dir", r.install_dir},
+            {"binary_path", r.binary_path},
+            {"symlink_path", r.symlink_path},
+            {"desktop_path", r.desktop_path},
+            {"icon_path", r.icon_path},
+        });
     }
-    file << "]\n";
+    core::write_manifest(manifest_path, entries, is_system);
 }
 
 } // anonymous namespace
@@ -590,6 +549,9 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
     }
 
     try {
+        // Registre abîmé : on s'arrête avant de toucher à quoi que ce soit
+        core::read_manifest(paths.manifest_file);
+
         ProgressEmitter::emit(30, "Préparation du répertoire d'installation...");
         fs::path target_app_dir = paths.apps_dir / app_name;
         if (!core::is_direct_child(paths.apps_dir, target_app_dir)) {
@@ -913,7 +875,7 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
         records.push_back(std::move(rec));
 
         ProgressEmitter::emit(95, "Enregistrement de l'application...");
-        save_manifest(paths.manifest_file, records);
+        save_manifest(paths.manifest_file, records, paths.is_system);
 
         ProgressEmitter::emit(100, "Installation de " + app_name + " terminée avec succès");
         if (!ProgressEmitter::is_enabled()) {
@@ -1043,7 +1005,7 @@ bool ArchiveBackend::remove(const std::vector<std::string>& package_names, cli::
 
                     ProgressEmitter::emit(85, "Mise à jour du registre abpm...");
                     user_records.erase(uit);
-                    save_manifest(user_paths.manifest_file, user_records);
+                    save_manifest(user_paths.manifest_file, user_records, false);
 
                     ProgressEmitter::emit(100, "Application archive '" + pkg + "' désinstallée avec succès !");
                     if (!ProgressEmitter::is_enabled()) {
@@ -1097,7 +1059,7 @@ bool ArchiveBackend::remove(const std::vector<std::string>& package_names, cli::
 
                     ProgressEmitter::emit(85, "Mise à jour du registre abpm...");
                     sys_records.erase(sit);
-                    save_manifest(sys_paths.manifest_file, sys_records);
+                    save_manifest(sys_paths.manifest_file, sys_records, true);
 
                     ProgressEmitter::emit(100, "Application archive '" + pkg + "' désinstallée avec succès !");
                     if (!ProgressEmitter::is_enabled()) {

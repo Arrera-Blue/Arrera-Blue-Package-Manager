@@ -1,5 +1,6 @@
 #include "abpm/list/list_backend.hpp"
 #include "abpm/core/logger.hpp"
+#include "abpm/core/manifest.hpp"
 
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/repo/repo_sack.hpp>
@@ -183,61 +184,6 @@ std::vector<InstalledApp> collect_flatpak_apps() {
     return apps;
 }
 
-// 3. Helper de lecture des manifestes JSON simples (AppImage & Archives)
-struct ManifestAppEntry {
-    std::string name;
-    std::string desktop_path;
-    std::string version;
-    std::string icon_path;
-    bool is_system{false};
-};
-
-std::vector<ManifestAppEntry> read_manifest(const fs::path& manifest_path) {
-    std::vector<ManifestAppEntry> entries;
-    if (!fs::exists(manifest_path)) return entries;
-
-    std::ifstream file(manifest_path);
-    if (!file.is_open()) return entries;
-
-    std::string line;
-    ManifestAppEntry current;
-    bool in_entry = false;
-
-    while (std::getline(file, line)) {
-        if (line.find('{') != std::string::npos) {
-            current = ManifestAppEntry{};
-            in_entry = true;
-        } else if (line.find('}') != std::string::npos) {
-            if (in_entry && !current.name.empty()) {
-                entries.push_back(current);
-            }
-            in_entry = false;
-        } else if (in_entry) {
-            auto extract_val = [&](const std::string& key) -> std::string {
-                size_t kpos = line.find("\"" + key + "\"");
-                if (kpos == std::string::npos) return "";
-                size_t colon = line.find(':', kpos);
-                if (colon == std::string::npos) return "";
-                size_t first_quote = line.find('"', colon);
-                if (first_quote == std::string::npos) return "";
-                size_t second_quote = line.find('"', first_quote + 1);
-                if (second_quote == std::string::npos) return "";
-                return line.substr(first_quote + 1, second_quote - first_quote - 1);
-            };
-
-            if (line.find("\"name\"") != std::string::npos) current.name = extract_val("name");
-            else if (line.find("\"desktop_path\"") != std::string::npos) current.desktop_path = extract_val("desktop_path");
-            else if (line.find("\"version\"") != std::string::npos) current.version = extract_val("version");
-            else if (line.find("\"icon_path\"") != std::string::npos) current.icon_path = extract_val("icon_path");
-            else if (line.find("\"is_system\"") != std::string::npos) {
-                if (line.find("true") != std::string::npos) current.is_system = true;
-                else if (line.find("false") != std::string::npos) current.is_system = false;
-            }
-        }
-    }
-    return entries;
-}
-
 std::string extract_icon_from_desktop(const std::string& desktop_path, const std::string& fallback) {
     if (desktop_path.empty() || !fs::exists(desktop_path)) return fallback;
     GKeyFile* kf = g_key_file_new();
@@ -267,17 +213,17 @@ std::vector<InstalledApp> collect_appimage_apps() {
 
     for (const auto& p : paths) {
         bool is_sys = (p == "/var/lib/abpm/appimages.json");
-        auto entries = read_manifest(p);
-        for (const auto& e : entries) {
+        auto entries = core::read_manifest_or_warn(p);
+        for (auto& e : entries) {
             InstalledApp item;
-            item.id = e.name;
-            item.name = e.name;
-            item.version = e.version.empty() ? "standalone" : e.version;
+            item.id = e["name"];
+            item.name = e["name"];
+            item.version = e["version"].empty() ? "standalone" : e["version"];
             item.source = "appimage";
-            item.icon = (!e.icon_path.empty() && fs::exists(e.icon_path))
-                        ? e.icon_path
-                        : extract_icon_from_desktop(e.desktop_path, e.name);
-            item.package = e.name;
+            item.icon = (!e["icon_path"].empty() && fs::exists(e["icon_path"]))
+                        ? e["icon_path"]
+                        : extract_icon_from_desktop(e["desktop_path"], e["name"]);
+            item.package = e["name"];
             item.is_system = is_sys;
             apps.push_back(std::move(item));
         }
@@ -298,17 +244,17 @@ std::vector<InstalledApp> collect_archive_apps() {
 
     for (const auto& p : paths) {
         bool is_sys = (p == "/var/lib/abpm/archives.json");
-        auto entries = read_manifest(p);
-        for (const auto& e : entries) {
+        auto entries = core::read_manifest_or_warn(p);
+        for (auto& e : entries) {
             InstalledApp item;
-            item.id = e.name;
-            item.name = e.name;
-            item.version = e.version.empty() ? "standalone" : e.version;
+            item.id = e["name"];
+            item.name = e["name"];
+            item.version = e["version"].empty() ? "standalone" : e["version"];
             item.source = "archive";
-            item.icon = (!e.icon_path.empty() && fs::exists(e.icon_path))
-                        ? e.icon_path
-                        : extract_icon_from_desktop(e.desktop_path, e.name);
-            item.package = e.name;
+            item.icon = (!e["icon_path"].empty() && fs::exists(e["icon_path"]))
+                        ? e["icon_path"]
+                        : extract_icon_from_desktop(e["desktop_path"], e["name"]);
+            item.package = e["name"];
             item.is_system = is_sys;
             apps.push_back(std::move(item));
         }

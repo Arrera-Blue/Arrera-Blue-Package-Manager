@@ -75,8 +75,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [ ] Une fois terminé, supprimer les sections 1 et 2 de ce fichier.
 
 ## Étapes restantes (au 19/12/2026)
-- [ ] 16. `install --flatpak --user` pour le seul utilisateur
-- [ ] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
+- [x] 16. `install --flatpak --user` pour le seul utilisateur
+- [ ] 17. **(Prochaine étape)** Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
 - [ ] 18. Action polkit
 - [ ] 19. `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
 - [ ] 20. Numéro de version écrit à un seul endroit
@@ -168,7 +168,10 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] `abpm install fichier.tar.gz` sans `--tar` cherchait un paquet de ce nom : les `.rpm`, `.AppImage` et archives sont maintenant reconnus à leur extension (appliqué le 19/12/2026, reconnaissance testée, syntaxe vérifiée).
   - [ ] Recompiler tout le projet avec ce code.
   - [ ] Tester l'installation d'un fichier sans option, et d'un fichier avec un paquet dans la même commande.
-- [ ] **(Prochaine étape)** `install --flatpak --user` installe quand même au niveau système : la portée n'est pas transmise à `FlatpakBackend::install()`.
+- [x] `install --flatpak --user` installait quand même au niveau système : la portée est maintenant transmise, et Flathub est ajouté au compte de l'utilisateur s'il manque (appliqué le 19/12/2026, syntaxe vérifiée). Refusé avec `sudo`.
+  - **Décision du 19/12/2026 :** sans `--flatpak`, DNF garde toujours la priorité sur Flatpak, même avec `--user`.
+  - [ ] Recompiler tout le projet avec ce code.
+  - [ ] Tester `abpm install --flatpak --user <application>`, puis `flatpak list --user`, puis `abpm remove --user <application>`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.
 - [x] Flux `--progress` : plus de lignes `[INFO]` ni `[SUCCÈS]` sur stdout, et les avertissements vont toujours sur stderr (les sorties `--json` restent propres).

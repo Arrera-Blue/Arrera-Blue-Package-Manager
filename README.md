@@ -17,7 +17,7 @@
 
 - `install [PAQUET...]` : Lance le programme d'installation pour un ou plusieurs paquets/applications. Cherche en priorité dans DNF, puis dans Flathub pour les applications non trouvées. Affiche un récapitulatif complet et demande confirmation avant l'installation groupée. Les fichiers `.rpm`, `.AppImage` et les archives sont reconnus à leur extension.
 - `install --dnf [PAQUET...]` : Installe un ou plusieurs paquets en ciblant uniquement DNF en une seule transaction.
-- `install --flatpak [PAQUET...]` : Installe une ou plusieurs applications en ciblant uniquement Flatpak / Flathub.
+- `install --flatpak [PAQUET...]` : Installe une ou plusieurs applications en ciblant uniquement Flatpak / Flathub. Avec `--user`, l'installation ne concerne que votre compte (sans sudo).
 - `install --rpm [FICHIER_RPM...]` : Installation d'un ou plusieurs paquets RPM locaux en une seule transaction.
 - `install --appimage [FICHIER_APPIMAGE...]` : Installation et intégration d'une ou plusieurs applications au format AppImage (avec extraction automatique des icônes dans `.icons/`).
 - `install --tar [FICHIER_ARCHIVE...]` : Installation d'une ou plusieurs applications distribuées sous forme d'archive tar ou zip (`.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar`, `.zip`). Détecte les binaires et propose la sélection d'icônes.

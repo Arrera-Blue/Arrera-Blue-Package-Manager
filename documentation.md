@@ -158,6 +158,9 @@ abpm install ./application.tar.gz
 abpm install --dnf htop tree
 abpm install --flatpak org.mozilla.firefox org.telegram.desktop
 
+# Install a Flatpak for the current user only (without sudo)
+abpm install --flatpak --user org.mozilla.firefox
+
 # Local RPM installation with DNF5 dependency resolution & progress callbacks
 abpm install --rpm package-1.0.rpm package-2.0.rpm
 

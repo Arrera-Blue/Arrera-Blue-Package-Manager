@@ -1,5 +1,6 @@
 #include "abpm/flatpak/flatpak_backend.hpp"
 #include "abpm/core/logger.hpp"
+#include "abpm/core/process.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include "abpm/core/categorizer.hpp"
 #include <flatpak.h>
@@ -7,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include <filesystem>
+#include <unistd.h>
 
 namespace abpm::flatpak {
 
@@ -353,12 +355,36 @@ bool FlatpakBackend::update(const std::vector<std::string>& target_apps) {
     return true;
 }
 
-bool FlatpakBackend::install(std::string_view app_name, bool assumeyes) {
-    return install(std::vector<std::string>{std::string(app_name)}, assumeyes);
+bool FlatpakBackend::install(std::string_view app_name, bool assumeyes, cli::ScopeFilter scope) {
+    return install(std::vector<std::string>{std::string(app_name)}, assumeyes, scope);
 }
 
-bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool assumeyes) {
+static bool has_remote(FlatpakInstallation* inst, const std::string& name) {
+    g_autoptr(GError) err = nullptr;
+    g_autoptr(FlatpakRemote) remote = flatpak_installation_get_remote_by_name(inst, name.c_str(), nullptr, &err);
+    return remote != nullptr;
+}
+
+bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool assumeyes, cli::ScopeFilter scope) {
     if (app_names.empty()) return true;
+
+    const bool for_user = (scope == cli::ScopeFilter::USER);
+    if (for_user && geteuid() == 0) {
+        std::string err_msg = "L'option --user s'utilise sans sudo : l'application serait installée pour root.";
+        ProgressEmitter::emit_error(err_msg);
+        Logger::error(err_msg);
+        return false;
+    }
+
+    g_autoptr(GError) err = nullptr;
+    g_autoptr(FlatpakInstallation) inst = for_user ? flatpak_installation_new_user(nullptr, &err)
+                                                   : flatpak_installation_new_system(nullptr, &err);
+    if (!inst) {
+        std::string err_msg = std::string("Impossible d'accéder à Flatpak : ") + (err ? err->message : "inconnu");
+        ProgressEmitter::emit_error(err_msg);
+        Logger::error(err_msg);
+        return false;
+    }
 
     ProgressEmitter::emit(5, "Recherche des applications sur Flathub...");
 
@@ -367,6 +393,12 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
 
     for (const auto& app_name : app_names) {
         auto candidates = search(app_name);
+        if (for_user) {
+            // Seul Flathub peut être ajouté automatiquement au compte de l'utilisateur
+            std::erase_if(candidates, [&](const PackageInfo& c) {
+                return c.origin != "flathub" && !has_remote(inst, c.origin);
+            });
+        }
         if (candidates.empty()) {
             not_found.push_back(app_name);
             continue;
@@ -400,7 +432,8 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
 
     // 2. Afficher ce qui va être installé
     if (!ProgressEmitter::is_enabled()) {
-        std::cout << "\n--- Application(s) Flatpak à installer (" << chosen_apps.size() << ") ---\n";
+        std::cout << "\n--- Application(s) Flatpak à installer (" << chosen_apps.size() << ", "
+                  << (for_user ? "pour vous seulement" : "pour tout le système") << ") ---\n";
         for (const auto& app : chosen_apps) {
             std::cout << " • " << app.name << " [" << app.id << " / " << app.origin << " v" << app.version << "]\n";
         }
@@ -417,15 +450,22 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
 
     ProgressEmitter::emit(15, "Préparation de l'installation Flatpak...");
 
-    // 4. Lancer la transaction d'installation
-    g_autoptr(GError) err = nullptr;
-    g_autoptr(FlatpakInstallation) inst = flatpak_installation_new_system(nullptr, &err);
-    if (!inst) {
-        std::string err_msg = std::string("Impossible d'accéder au système Flatpak : ") + (err ? err->message : "inconnu");
-        ProgressEmitter::emit_error(err_msg);
-        Logger::error(err_msg);
-        return false;
+    // 4. Flathub est souvent configuré pour le système, mais pas pour l'utilisateur
+    const bool needs_flathub = std::any_of(chosen_apps.begin(), chosen_apps.end(),
+        [](const PackageInfo& app) { return app.origin == "flathub"; });
+    if (for_user && needs_flathub && !has_remote(inst, "flathub")) {
+        Logger::info("Ajout du dépôt Flathub à votre compte...");
+        if (core::run_process({"flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                               "https://dl.flathub.org/repo/flathub.flatpakrepo"}, ProgressEmitter::is_enabled()) != 0) {
+            std::string err_msg = "Impossible d'ajouter Flathub à votre compte. Vérifiez votre connexion Internet.";
+            ProgressEmitter::emit_error(err_msg);
+            Logger::error(err_msg);
+            return false;
+        }
+        flatpak_installation_drop_caches(inst, nullptr, nullptr);
     }
+
+    // 5. Lancer la transaction d'installation
     g_autoptr(GError) tx_err = nullptr;
     g_autoptr(FlatpakTransaction) tx = flatpak_transaction_new_for_installation(inst, nullptr, &tx_err);
     if (!tx) {
@@ -434,6 +474,8 @@ bool FlatpakBackend::install(const std::vector<std::string>& app_names, bool ass
         Logger::error(err_msg);
         return false;
     }
+    // Réutiliser les environnements d'exécution du système au lieu de les télécharger à nouveau
+    if (for_user) flatpak_transaction_add_default_dependency_sources(tx);
 
     // Formater et ajouter les refs
     const char* default_arch = flatpak_get_default_arch();

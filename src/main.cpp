@@ -468,7 +468,7 @@ int main(int argc, char* argv[]) {
 
             // Cas 2 : Forcer Flatpak (--flatpak)
             if (options.filter == SourceFilter::FLATPAK) {
-                if (!FlatpakBackend::install(options.arguments, options.assumeyes)) {
+                if (!FlatpakBackend::install(options.arguments, options.assumeyes, options.scope)) {
                     return 1;
                 }
                 break;
@@ -540,7 +540,7 @@ int main(int argc, char* argv[]) {
                 dnf_ok = DnfBackend::install(dnf_to_install, options.assumeyes);
             }
             if (!flatpak_to_install.empty()) {
-                flatpak_ok = FlatpakBackend::install(flatpak_to_install, options.assumeyes);
+                flatpak_ok = FlatpakBackend::install(flatpak_to_install, options.assumeyes, options.scope);
             }
 
             if (!files_ok || !not_found.empty() || !dnf_ok || !flatpak_ok) {

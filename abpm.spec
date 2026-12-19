@@ -62,14 +62,8 @@ mkdir -p %{buildroot}%{_localstatedir}/lib/abpm
 mkdir -p %{buildroot}/opt/applications/.icons
 mkdir -p %{buildroot}%{_sysconfdir}/abpm
 
-# Installation des wrappers de redirection optionnels pour dnf et flatpak
-mkdir -p %{buildroot}%{_sysconfdir}/profile.d
-cat << 'EOF' > %{buildroot}%{_sysconfdir}/profile.d/abpm-aliases.sh
-# Redirection informative sous Arrera Blue OS
-# Pour exécuter les commandes d'origine en cas de besoin : /usr/bin/dnf et /usr/bin/flatpak
-alias dnf='echo -e "\033[1;33m[Arrera Blue OS]\033[0m DNF est géré par abpm. Utilisez : \033[1;32mabpm\033[0m (ou /usr/bin/dnf pour forcer)"; false'
-alias flatpak='echo -e "\033[1;33m[Arrera Blue OS]\033[0m Flatpak est géré par abpm. Utilisez : \033[1;32mabpm\033[0m (ou /usr/bin/flatpak pour forcer)"; false'
-EOF
+# Blocage de dnf et flatpak dans le terminal (abpm est le seul à gérer les paquets)
+install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/profile.d/abpm-aliases.sh
 
 %post
 %systemd_post abpm-auto-update.timer

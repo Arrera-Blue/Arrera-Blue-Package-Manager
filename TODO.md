@@ -78,8 +78,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] 16. `install --flatpak --user` pour le seul utilisateur
 - [x] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
 - [x] 18. Action polkit
-- [ ] 19. **(Prochaine étape)** `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
-- [ ] 20. Numéro de version écrit à un seul endroit
+- [x] 19. `abpm-aliases.sh` : blocage de `dnf` et `flatpak` gardé, et étendu à `sudo dnf` et `sudo flatpak`
+- [ ] 20. **(Prochaine étape)** Numéro de version écrit à un seul endroit
 - [ ] 21. Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
 - [ ] 22. CI : compilation automatique
 - [ ] 23. Nouvelle version : numéro, changelog, nettoyage de ce fichier
@@ -181,7 +181,10 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] Flux `--progress` : plus de lignes `[INFO]` ni `[SUCCÈS]` sur stdout, et les avertissements vont toujours sur stderr (les sorties `--json` restent propres).
 
 ## 🟡 Qualité
-- [ ] Revoir `abpm-aliases.sh` : remplacer `dnf` et `flatpak` par des alias qui échouent casse la documentation Fedora et l'habitude des utilisateurs. Préférer un message d'information.
+- [x] `abpm-aliases.sh` :
+  - **Décision du 19/12/2026 :** le blocage de `dnf` et `flatpak` est volontaire et reste en place, `abpm` doit être le seul à gérer les paquets.
+  - [x] `sudo dnf ...` et `sudo flatpak ...` passaient à travers : bloqués aussi (19/12/2026, testé avec un faux `sudo`). Le script est maintenant dans `data/profile.d/`.
+  - [ ] Vérifier avec le RPM installé, dans un nouveau terminal.
 - [x] Options inconnues refusées (`--foo`), et `--` accepté.
   - [ ] Vérifier que Blue Hub et Lynx ne passent aucune option inconnue d'`abpm`.
 - [ ] Numéro de version répété dans `CMakeLists.txt`, `cli_parser.cpp`, `logger.cpp`, `discover_backend.cpp` et le spec : le générer depuis CMake.

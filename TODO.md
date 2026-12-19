@@ -81,9 +81,9 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] 19. `abpm-aliases.sh` : blocage de `dnf` et `flatpak` gardé, et étendu à `sudo dnf` et `sudo flatpak`
 - [x] 20. Numéro de version écrit à un seul endroit
 - [x] 21. Finitions : documentation de `discover`, `LICENSE`, `build_local.sh`
-- [ ] 22. **(Prochaine étape)** CI : compilation automatique
+- 22. CI : abandonnée (décision du 19/12/2026)
 - [ ] 23. Nouvelle version : numéro, changelog, nettoyage de ce fichier
-- [ ] 24. Tests unitaires
+- [ ] 24. **(Prochaine étape)** Tests unitaires, avant la nouvelle version
 
 ## 🔴 À corriger en premier
 - [x] **Un fichier nommé `...tar.gz` efface le dossier personnel** [testé] (corrigé le 18/12/2026)
@@ -194,8 +194,7 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Décision du 19/12/2026 :** GPL 3 ou ultérieure, copyright Baptiste Pauchet, qui garde la possibilité d'une version commerciale. `CONTRIBUTING.md` demande donc l'accord de chaque contributeur.
   - [ ] Faire relire `CONTRIBUTING.md` par un juriste avant toute version commerciale.
 - [x] `bluid_local.sh` renommé en `build_local.sh`, avec shebang et configuration automatique.
-- [ ] **CI (étape 22) :** compiler `abpm` automatiquement à chaque push.
-- [ ] **Tests unitaires (étape 24) :** dossier `tests/`, lancés avec `ctest`, puis par la CI. Toujours dans un faux dossier personnel, jamais dans le vrai.
+- [ ] **Tests unitaires (étape 24) :** dossier `tests/`, lancés avec `ctest`. Toujours dans un faux dossier personnel, jamais dans le vrai.
   - [ ] Noms d'archives et d'AppImage (`...tar.gz`, versions, suffixes x86_64 et arm64).
   - [ ] Extraction : chemins absolus, `..`, liens symboliques, archive abîmée.
   - [ ] Installation, réinstallation et suppression d'une archive, sans remplacer une commande existante.

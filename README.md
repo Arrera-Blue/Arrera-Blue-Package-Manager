@@ -89,6 +89,10 @@ Les mises à jour automatiques couvrent les paquets DNF et les Flatpak système,
 - `--system` : Cible explicitement l'environnement système (`/opt/applications`, `/var/lib/abpm`, dépôts système). Requiert les privilèges administrateur (root / sudo).
 - `--user` : Cible explicitement l'environnement utilisateur local (`~/Applications`, `~/.local/share/abpm`, Flatpak utilisateur).
 
+### Droits administrateur depuis une interface graphique
+
+Le RPM installe une action polkit : `pkexec /usr/bin/abpm ...` affiche une fenêtre de mot de passe claire, puis ne le redemande pas pendant quelques minutes. À réserver aux opérations système : lancé par `pkexec`, `abpm` ne voit ni les Flatpak ni les applications de l'utilisateur.
+
 ### Options Générales
 
 - `-y`, `--yes` : Répond automatiquement oui à toutes les confirmations d'installation/désinstallation et sélectionne l'icône recommandée pour les archives.

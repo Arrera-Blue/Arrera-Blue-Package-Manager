@@ -217,6 +217,8 @@ abpm remove --user my-local-tool
 - `--user`: Restricts operations strictly to local user scope (`~/Applications/`, `~/.local/share/abpm/`, `~/.local/share/applications/`). No root privileges required.
 - Default (`auto`): Checks user scope first; if not found, checks system scope (and prompts for root privileges if targeted).
 
+Graphical front-ends such as Blue Hub can run system operations with `pkexec /usr/bin/abpm ...`. The bundled polkit action (`org.arrera.abpm.manage`) shows a clear message and remembers the password for a few minutes. `pkexec` returns `126` if the user closes the window and `127` if authorization is denied. Do not use it for user Flatpaks or user applications: `abpm` would then run with root's home directory.
+
 ---
 
 ### 4. Search

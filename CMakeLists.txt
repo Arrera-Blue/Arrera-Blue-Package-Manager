@@ -71,3 +71,6 @@ install(FILES
     DESTINATION lib/systemd/system
 )
 install(FILES data/systemd/90-abpm.preset DESTINATION lib/systemd/system-preset)
+
+# Fenêtre de mot de passe de pkexec (Blue Hub)
+install(FILES data/polkit/org.arrera.abpm.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)

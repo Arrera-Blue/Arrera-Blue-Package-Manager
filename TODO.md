@@ -77,8 +77,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 ## Étapes restantes (au 19/12/2026)
 - [x] 16. `install --flatpak --user` pour le seul utilisateur
 - [x] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
-- [ ] 18. **(Prochaine étape)** Action polkit
-- [ ] 19. `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
+- [x] 18. Action polkit
+- [ ] 19. **(Prochaine étape)** `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
 - [ ] 20. Numéro de version écrit à un seul endroit
 - [ ] 21. Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
 - [ ] 22. CI : compilation automatique
@@ -113,7 +113,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - [x] Recompiler tout le projet, étapes AppImage comprises (compilation réussie le 18/12/2026).
   - [ ] Tester en machine virtuelle `repo enable`, `disable` et `add` (Copr, adresse, fichier local).
   - [x] Groupes Copr : une adresse `/coprs/g/<groupe>/<projet>/` était lue comme `g/<groupe>`. Elle donne maintenant `@groupe/projet` (19/12/2026, lecture des adresses testée, syntaxe vérifiée).
-    - [ ] Recompiler, puis tester `sudo abpm repo add` avec un dépôt de groupe.
+    - [x] Recompiler (réussi le 19/12/2026).
+    - [ ] Tester `sudo abpm repo add` avec un dépôt de groupe.
   - [ ] Vérifier sur Arrera Blue que `$releasever` vaut `44` : les fichiers `.repo` de Copr l'utilisent, et `2026` donnerait une erreur 404.
 - [x] **Une AppImage est exécutée en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/appimage/appimage_backend.cpp:187-203`
@@ -146,7 +147,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
     - Flatpak : `abpm update -y --progress --flatpak`, **sans** `pkexec`, sinon les applications de l'utilisateur ne sont pas vues (root a son propre dossier personnel).
     - Même règle pour `install`, `remove`, `repo enable/disable/add` et `clean`.
     - Gérer les codes de `pkexec` : `126` (fenêtre fermée) et `127` (autorisation refusée).
-  - [ ] Fournir avec abpm une action polkit (`/usr/share/polkit-1/actions/`) : message clair et mot de passe gardé quelques minutes (`auth_admin_keep`).
+  - [x] Action polkit fournie avec abpm : `data/polkit/org.arrera.abpm.policy`, message clair et mot de passe gardé quelques minutes (19/12/2026, fichier XML vérifié).
+    - [ ] Tester avec le RPM installé : `pkexec /usr/bin/abpm clean expire-cache`, deux fois de suite depuis le même terminal. Le mot de passe ne doit être demandé que la première fois.
 - [x] `abpm update a.b` : un nom avec un point partait toujours vers Flatpak. Les paquets RPM installés (ex: `python3.14`) vont maintenant à DNF (syntaxe vérifiée le 19/12/2026).
   - [x] Recompiler (réussi le 19/12/2026).
   - [ ] Tester `update python3.14` et le code de sortie de `clean all` sans root.
@@ -168,11 +170,11 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 - [x] **`remove --user` pouvait supprimer la version système d'un Flatpak** : la portée est transmise, et chaque application n'est retirée que d'une installation (utilisateur d'abord).
 - [x] Branche Flatpak `stable` codée en dur : la vraie branche est utilisée à la désinstallation ; à l'installation, `stable` est préférée, sinon la branche disponible.
 - [x] `abpm install fichier.tar.gz` sans `--tar` cherchait un paquet de ce nom : les `.rpm`, `.AppImage` et archives sont maintenant reconnus à leur extension (appliqué le 19/12/2026, reconnaissance testée, syntaxe vérifiée).
-  - [ ] Recompiler tout le projet avec ce code.
+  - [x] Recompiler tout le projet avec ce code (réussi le 19/12/2026).
   - [ ] Tester l'installation d'un fichier sans option, et d'un fichier avec un paquet dans la même commande.
 - [x] `install --flatpak --user` installait quand même au niveau système : la portée est maintenant transmise, et Flathub est ajouté au compte de l'utilisateur s'il manque (appliqué le 19/12/2026, syntaxe vérifiée). Refusé avec `sudo`.
   - **Décision du 19/12/2026 :** sans `--flatpak`, DNF garde toujours la priorité sur Flatpak, même avec `--user`.
-  - [ ] Recompiler tout le projet avec ce code.
+  - [x] Recompiler tout le projet avec ce code (réussi le 19/12/2026).
   - [ ] Tester `abpm install --flatpak --user <application>`, puis `flatpak list --user`, puis `abpm remove --user <application>`.
 - [x] **Réinstallation d'une archive** : l'ancienne version était effacée avant l'extraction, donc perdue en cas d'échec. Corrigé le 18/12/2026 : extraction dans `.abpm-new-<app>`, puis remplacement ; reprise après une interruption testée.
   - [ ] Retour arrière si le renommage final échoue : écrit, mais non testé.

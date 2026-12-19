@@ -86,6 +86,7 @@ EOF
 %{_unitdir}/abpm-auto-update.service
 %{_unitdir}/abpm-auto-update.timer
 %{_presetdir}/90-abpm.preset
+%{_datadir}/polkit-1/actions/org.arrera.abpm.policy
 %config(noreplace) %{_sysconfdir}/profile.d/abpm-aliases.sh
 %dir %{_sysconfdir}/abpm
 %dir %{_localstatedir}/lib/abpm

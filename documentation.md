@@ -450,6 +450,10 @@ sudo abpm repo add copr:vlink/games
 # Add via web Copr URL
 sudo abpm repo add https://copr.fedorainfracloud.org/coprs/batou/mon-projet/
 
+# Add a group repository (both forms are equivalent)
+sudo abpm repo add @my-group/my-project
+sudo abpm repo add https://copr.fedorainfracloud.org/coprs/g/my-group/my-project/
+
 # Add a classic .repo file (local or URL)
 sudo abpm repo add https://download.virtualbox.org/virtualbox/rpm/fedora/virtualbox.repo
 sudo abpm repo add /path/to/custom.repo

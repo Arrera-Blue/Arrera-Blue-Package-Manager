@@ -76,8 +76,8 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
 
 ## Étapes restantes (au 19/12/2026)
 - [x] 16. `install --flatpak --user` pour le seul utilisateur
-- [ ] 17. **(Prochaine étape)** Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
-- [ ] 18. Action polkit
+- [x] 17. Adresses Copr de groupe (`/coprs/g/<groupe>/<projet>/`)
+- [ ] 18. **(Prochaine étape)** Action polkit
 - [ ] 19. `abpm-aliases.sh` : ne plus bloquer `dnf` et `flatpak`
 - [ ] 20. Numéro de version écrit à un seul endroit
 - [ ] 21. Finitions : documentation de `discover`, `LICENSE`, `bluid_local.sh`
@@ -112,7 +112,9 @@ Or, au redémarrage, lorsque le service appelle `abpm remove --dnf -y kernel ker
   - **Corrigé :** plus aucun shell dans `repo_backend.cpp` (`process.hpp`), identifiants, noms Copr et adresses contrôlés par `include/abpm/core/validation.hpp`. Les jokers (`fed*`), qui contournaient la protection des dépôts, et les dépôts inconnus sont refusés. Contrôles testés, syntaxe vérifiée.
   - [x] Recompiler tout le projet, étapes AppImage comprises (compilation réussie le 18/12/2026).
   - [ ] Tester en machine virtuelle `repo enable`, `disable` et `add` (Copr, adresse, fichier local).
-  - [ ] Groupes Copr : une adresse `/coprs/g/<groupe>/<projet>/` est lue comme `g/<groupe>`.
+  - [x] Groupes Copr : une adresse `/coprs/g/<groupe>/<projet>/` était lue comme `g/<groupe>`. Elle donne maintenant `@groupe/projet` (19/12/2026, lecture des adresses testée, syntaxe vérifiée).
+    - [ ] Recompiler, puis tester `sudo abpm repo add` avec un dépôt de groupe.
+  - [ ] Vérifier sur Arrera Blue que `$releasever` vaut `44` : les fichiers `.repo` de Copr l'utilisent, et `2026` donnerait une erreur 404.
 - [x] **Une AppImage est exécutée en root** [lu] (corrigé le 18/12/2026)
   - **Où :** `src/appimage/appimage_backend.cpp:187-203`
   - **Problème :** en mode système, `--appimage-extract` lance le fichier téléchargé avec les droits root, juste pour lire son icône, depuis un dossier `/tmp` prévisible.

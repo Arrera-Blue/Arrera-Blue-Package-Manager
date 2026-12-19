@@ -347,7 +347,12 @@ CoprTarget parse_copr_identifier(const std::string& input) {
         if (!item.empty()) parts.push_back(item);
     }
 
-    if (parts.size() >= 2) {
+    if (parts.size() >= 3 && parts[0] == "g") {
+        // Adresse d'un groupe : /coprs/g/<groupe>/<projet>/, noté @groupe/projet par Copr
+        target.is_copr = true;
+        target.owner = "@" + parts[1];
+        target.project = parts[2];
+    } else if (parts.size() >= 2) {
         target.is_copr = true;
         target.owner = parts[0];
         target.project = parts[1];

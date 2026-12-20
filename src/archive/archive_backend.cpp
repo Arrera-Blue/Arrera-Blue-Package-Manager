@@ -1,4 +1,5 @@
 #include "abpm/archive/archive_backend.hpp"
+#include "abpm/archive/embedded_icon.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/app_name.hpp"
 #include "abpm/core/architecture.hpp"
@@ -743,6 +744,18 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
             } catch (...) {
                 default_icon_str = chosen_icon.string();
             }
+        } else {
+            // 3. Dernier recours : une icône enfermée dans un fichier .asar ou .ico
+            std::string safe_name = app_name;
+            std::replace(safe_name.begin(), safe_name.end(), ' ', '-');
+            fs::path dest_icon = paths.icons_dir / (safe_name + ".png");
+            if (extract_embedded_icon(target_app_dir, app_name, dest_icon)) {
+                chosen_icon = dest_icon;
+                default_icon_str = dest_icon.string();
+                Logger::info("Icône extraite de l'application : " + dest_icon.string());
+            } else {
+                Logger::warning("Aucune icône trouvée dans l'archive : icône par défaut utilisée.");
+            }
         }
 
         ProgressEmitter::emit(80, "Configuration des binaires, icônes et lanceurs bureau...");
@@ -825,8 +838,12 @@ bool ArchiveBackend::install(const std::string& file_path, bool assumeyes, const
                 // Générer le .desktop adapté
                 fs::path target_desktop = core::choose_desktop_path(paths.desktop_dir, app_name, bdf.filename().string());
                 std::ofstream out_df(target_desktop);
+                const bool has_icon = std::any_of(desktop_lines.begin(), desktop_lines.end(),
+                    [](const std::string& dl) { return dl.starts_with("Icon="); });
                 for (const auto& dl : desktop_lines) {
-                    if (dl.starts_with("Exec=") && !matched_binary.empty()) {
+                    if (dl.starts_with("[Desktop Entry]") && !has_icon) {
+                        out_df << dl << "\nIcon=" << default_icon_str << "\n";
+                    } else if (dl.starts_with("Exec=") && !matched_binary.empty()) {
                         out_df << "Exec=\"" << matched_binary.string() << "\" %U\n";
                     } else if (dl.starts_with("Icon=") && !chosen_icon.empty()) {
                         out_df << "Icon=" << default_icon_str << "\n";

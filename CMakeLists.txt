@@ -44,6 +44,7 @@ add_executable(abpm
     src/dnf/repo_loader.cpp
     src/appimage/appimage_backend.cpp
     src/archive/archive_backend.cpp
+    src/archive/embedded_icon.cpp
     src/discover/discover_backend.cpp
     src/list/list_backend.cpp
     src/core/progress_emitter.cpp

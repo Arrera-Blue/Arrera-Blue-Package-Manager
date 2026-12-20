@@ -20,7 +20,7 @@
 - `install --flatpak [PAQUET...]` : Installe une ou plusieurs applications en ciblant uniquement Flatpak / Flathub. Avec `--user`, l'installation ne concerne que votre compte (sans sudo).
 - `install --rpm [FICHIER_RPM...]` : Installation d'un ou plusieurs paquets RPM locaux en une seule transaction.
 - `install --appimage [FICHIER_APPIMAGE...]` : Installation et intégration d'une ou plusieurs applications au format AppImage (avec extraction automatique des icônes dans `.icons/`).
-- `install --tar [FICHIER_ARCHIVE...]` : Installation d'une ou plusieurs applications distribuées sous forme d'archive tar ou zip (`.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar`, `.zip`). Détecte les binaires et propose la sélection d'icônes.
+- `install --tar [FICHIER_ARCHIVE...]` : Installation d'une ou plusieurs applications distribuées sous forme d'archive tar ou zip (`.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar`, `.zip`). Détecte les binaires et propose la sélection d'icônes. Sans image `.png`, l'icône est lue dans un fichier `.ico` ou `app.asar` (applications Electron).
 - `install [OPTIONS] --icon [FICHIER_IMAGE] [APPLICATION]` : Permet de spécifier directement une icône lors de l'installation d'une archive ou d'une AppImage sans passer par la détection automatique.
 - `install [OPTIONS] --progress [PAQUET...]` : Émet un flux textuel non tamponné (`PROGRESS:<PCT>:<MESSAGE>` ou `PROGRESS:ERROR:<MSG>`) sans style ANSI ni bannières, permettant aux interfaces graphiques (**Blue Hub**) d'afficher la progression en temps réel. Active implicitement le mode non interactif (`-y`).
 

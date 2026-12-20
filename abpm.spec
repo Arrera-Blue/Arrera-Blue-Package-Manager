@@ -95,6 +95,7 @@ install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/prof
 - Nouvel essai si un autre programme modifie le cache DNF au meme moment (erreur repomd.xml).
 - check et update n'annoncent plus que tout est a jour apres une erreur (code de sortie 1, aussi avec check --json), et les erreurs Flatpak sont affichees.
 - check affiche la liste des mises a jour a la fin.
+- Archives : icone lue dans un fichier .ico ou app.asar (applications Electron) s'il n'y a pas de .png, et ajoutee au lanceur fourni s'il n'en a pas.
 
 * Sat Dec 19 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.12-1
 - Securite : une archive au nom piege (ex: "...tar.gz") ne peut plus effacer le dossier personnel, et une archive ne peut plus ecrire hors du dossier de son application.

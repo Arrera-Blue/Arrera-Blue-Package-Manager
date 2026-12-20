@@ -22,6 +22,11 @@ Version en préparation : **2026.1.13**. Le détail des corrections est dans le 
 - [x] `check --json` renvoie le code 1 si la vérification a échoué, et Blue Hub affiche « Vérification incomplète ».
 - [ ] Retirer le dépôt en double : `copr-arrera-blue.repo` et `_copr:copr.fedorainfracloud.org:arrera-software:arrera-blue.repo` sont le même Copr. Vérifier aussi l'image système.
 
+## Icônes des archives (20/12/2026)
+- [x] Antigravity n'avait pas d'icône : son archive n'a aucun `.png`, seulement un `.ico` et un `app.asar`. `abpm` sait maintenant les lire (`src/archive/embedded_icon.cpp`). Installation testée sur une copie.
+- [ ] Compiler, installer cet `abpm`, puis réinstaller Antigravity depuis Blue Hub et vérifier l'icône dans le menu.
+- [ ] Une archive qui n'a qu'une icône `.svg` garde l'icône par défaut avec `abpm` seul (Blue Hub, lui, la propose).
+
 ## Tests en machine virtuelle
 - [ ] **Archives et AppImage :** installation et suppression avec `--system`, vraie icône d'AppImage, `abpm list --json`.
 - [ ] **Fichiers sans option :** `abpm install fichier.tar.gz`, puis un fichier et un paquet dans la même commande.

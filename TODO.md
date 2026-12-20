@@ -1,13 +1,13 @@
 # TODO — abpm
 
-Version en préparation : **2026.1.12**. Le détail des corrections est dans le `%changelog` de `abpm.spec` et dans l'historique Git.
+Version en préparation : **2026.1.13**. Le détail des corrections est dans le `%changelog` de `abpm.spec` et dans l'historique Git.
 
 ## Avant de publier
-- [x] Numéro de version et changelog (19/12/2026).
-- [ ] Recompiler et vérifier que `./build/abpm --version` affiche `2026.1.12`.
+- [x] Numéro de version et changelog (20/12/2026).
+- [ ] Recompiler et vérifier que `./build/abpm --version` affiche `2026.1.13`.
 - [ ] Construire le RPM avec `./build-rpm.sh` et l'installer dans une machine virtuelle.
 - [ ] Faire les tests ci-dessous.
-- [ ] Publier sur Copr, puis créer le tag `v2026.1.12`. Important : l'`abpm` déjà installé garde les bugs graves.
+- [ ] Publier sur Copr, puis créer le tag `v2026.1.13`. Important : l'`abpm` déjà installé garde les bugs graves.
 
 ## Lenteur du rafraîchissement des dépôts (20/12/2026)
 - [x] Afficher chaque dépôt (nom, taille, durée, panne) dans le terminal et avec `--progress` ; ne plus télécharger les avis de sécurité, inutiles à `abpm`.

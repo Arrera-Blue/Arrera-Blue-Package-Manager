@@ -1,5 +1,5 @@
 Name:           abpm
-Version:        2026.1.12
+Version:        2026.1.13
 Release:        1%{?dist}
 Summary:        Arrera Blue Package Manager - Unified package manager for Arrera Blue OS
 Summary(fr):    Gestionnaire de paquets unifié pour Arrera Blue OS
@@ -89,6 +89,13 @@ install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/prof
 %dir /opt/applications/.icons
 
 %changelog
+* Sun Dec 20 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.13-1
+- Rafraichissement des depots DNF : affichage du nom, de la taille et de la duree de chaque depot, aussi avec --progress.
+- Les avis de securite (updateinfo), inutilises, ne sont plus telecharges.
+- Nouvel essai si un autre programme modifie le cache DNF au meme moment (erreur repomd.xml).
+- check et update n'annoncent plus que tout est a jour apres une erreur, et les erreurs Flatpak sont affichees.
+- check affiche la liste des mises a jour a la fin.
+
 * Sat Dec 19 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.12-1
 - Securite : une archive au nom piege (ex: "...tar.gz") ne peut plus effacer le dossier personnel, et une archive ne peut plus ecrire hors du dossier de son application.
 - Securite : les archives et AppImage ne remplacent plus les commandes ni les lanceurs existants.

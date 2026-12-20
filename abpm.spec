@@ -93,7 +93,7 @@ install -Dpm 0644 data/profile.d/abpm-aliases.sh %{buildroot}%{_sysconfdir}/prof
 - Rafraichissement des depots DNF : affichage du nom, de la taille et de la duree de chaque depot, aussi avec --progress.
 - Les avis de securite (updateinfo), inutilises, ne sont plus telecharges.
 - Nouvel essai si un autre programme modifie le cache DNF au meme moment (erreur repomd.xml).
-- check et update n'annoncent plus que tout est a jour apres une erreur, et les erreurs Flatpak sont affichees.
+- check et update n'annoncent plus que tout est a jour apres une erreur (code de sortie 1, aussi avec check --json), et les erreurs Flatpak sont affichees.
 - check affiche la liste des mises a jour a la fin.
 
 * Sat Dec 19 2026 Baptiste Pauchet <baptiste.pauchet13@gmail.com> - 2026.1.12-1

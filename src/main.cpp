@@ -223,6 +223,8 @@ int main(int argc, char* argv[]) {
                 }
                 ss << "]\n";
                 std::cout << ss.str() << std::flush;
+                // Liste partielle ou vide : Blue Hub ne doit pas afficher « à jour »
+                if (check_failed) return 1;
                 break;
             }
 

@@ -19,7 +19,7 @@ Version en préparation : **2026.1.13**. Le détail des corrections est dans le 
 - [ ] Compiler et vérifier ce nouvel affichage de `check`.
 - [ ] Couper le réseau, vider le cache et vérifier le message « Vérification incomplète ».
 - [ ] **Cause des 66 s non trouvée** (`sudo abpm update` du 20/12) : ce ne sont pas les dépôts en temps normal. Flatpak répond en 0,25 s le même jour. Si ça revient, regarder `journalctl -u dnf5-makecache.service`.
-- [ ] `check --json` renvoie toujours une liste vide et le code 0 en cas d'erreur : Blue Hub peut donc encore afficher « à jour ». À changer en même temps que Blue Hub.
+- [x] `check --json` renvoie le code 1 si la vérification a échoué, et Blue Hub affiche « Vérification incomplète ».
 - [ ] Retirer le dépôt en double : `copr-arrera-blue.repo` et `_copr:copr.fedorainfracloud.org:arrera-software:arrera-blue.repo` sont le même Copr. Vérifier aussi l'image système.
 
 ## Tests en machine virtuelle
@@ -41,7 +41,7 @@ Version en préparation : **2026.1.13**. Le détail des corrections est dans le 
 - [ ] Le timer n'est pas activé par une mise à jour du RPM : lancer une fois `sudo abpm config set auto-update true`.
 
 ## Blue Hub, Lynx et image système
-Le plan détaillé de Blue Hub est dans son propre `TODO.md` (étapes 1 et 5 sur 7 appliquées le 20/12/2026).
+Le plan détaillé de Blue Hub est dans son propre `TODO.md` (étapes 1, 2 et 5 sur 7 appliquées le 20/12/2026).
 - [ ] **Droits root dans Blue Hub :** utiliser `pkexec` seulement pour ce qui touche au système (`install`, `remove`, `update`, `repo enable/disable/add`, `clean`).
   - DNF : `pkexec /usr/bin/abpm update -y --progress --dnf`
   - Flatpak : `abpm update -y --progress --flatpak`, **sans** `pkexec`, sinon les applications de l'utilisateur ne sont pas vues.

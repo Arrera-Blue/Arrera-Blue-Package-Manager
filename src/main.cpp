@@ -173,6 +173,7 @@ int main(int argc, char* argv[]) {
                 case CommandType::CHECK: {
             std::vector<abpm::core::UpdateInfo> dnf_updates;
             std::vector<abpm::core::UpdateInfo> flatpak_updates;
+            bool check_failed = false;
 
             // En mode terminal classique, on affiche la bannière
             if (!options.json_output) {
@@ -185,16 +186,7 @@ int main(int argc, char* argv[]) {
                 if (!options.json_output) {
                     Logger::info("Vérification des paquets DNF (RPM)...");
                 }
-                dnf_updates = DnfBackend::check_updates(options.json_output);
-
-                if (!options.json_output && !dnf_updates.empty()) {
-                    std::cout << "\n--- Mises à jour DNF (" << dnf_updates.size() << ") ---\n";
-                    for (const auto& up : dnf_updates) {
-                        std::cout << " • " << std::left << std::setw(30) << up.name
-                                  << " " << up.current_ver << " -> " << up.new_ver
-                                  << " (" << up.arch << ")\n";
-                    }
-                }
+                dnf_updates = DnfBackend::check_updates(options.json_output, &check_failed);
             }
 
             // 2. Vérification Flatpak
@@ -202,15 +194,7 @@ int main(int argc, char* argv[]) {
                 if (!options.json_output) {
                     Logger::info("Vérification des applications Flatpak...");
                 }
-                flatpak_updates = FlatpakBackend::check_updates();
-
-                if (!options.json_output && !flatpak_updates.empty()) {
-                    std::cout << "\n--- Mises à jour Flatpak (" << flatpak_updates.size() << ") ---\n";
-                    for (const auto& up : flatpak_updates) {
-                        std::cout << " • " << std::left << std::setw(32) << up.name
-                                  << " [" << up.id << "] (" << up.origin << ")\n";
-                    }
-                }
+                flatpak_updates = FlatpakBackend::check_updates(&check_failed);
             }
 
             // 3. Sortie JSON pour Blue Hub
@@ -244,13 +228,38 @@ int main(int argc, char* argv[]) {
 
             // 4. Bilan en mode terminal classique
             size_t total_updates = dnf_updates.size() + flatpak_updates.size();
+            if (!dnf_updates.empty()) {
+                std::cout << "\n--- Mises à jour DNF (" << dnf_updates.size() << ") ---\n";
+                for (const auto& up : dnf_updates) {
+                    std::cout << " • " << std::left << std::setw(30) << up.name
+                              << " " << up.current_ver << " -> " << up.new_ver
+                              << " (" << up.arch << ")\n";
+                }
+            }
+            if (!flatpak_updates.empty()) {
+                std::cout << "\n--- Mises à jour Flatpak (" << flatpak_updates.size() << ") ---\n";
+                for (const auto& up : flatpak_updates) {
+                    std::cout << " • " << std::left << std::setw(32) << up.name
+                              << " [" << up.id << "] (" << up.origin << ")\n";
+                }
+            }
             std::cout << "\n";
-            if (total_updates == 0) {
-                Logger::success("Tous les paquets et applications sont à jour !");
-            } else {
+            if (check_failed) {
+                Logger::warning("Vérification incomplète : d'autres mises à jour existent peut-être. Relancez 'abpm check'.");
+            }
+            if (total_updates == 0 && !check_failed) {
+                if (options.filter == SourceFilter::DNF) {
+                    Logger::success("Tous les paquets DNF sont à jour !");
+                } else if (options.filter == SourceFilter::FLATPAK) {
+                    Logger::success("Toutes les applications Flatpak sont à jour !");
+                } else {
+                    Logger::success("Tous les paquets et applications sont à jour !");
+                }
+            } else if (total_updates > 0) {
                 Logger::info(std::string("Total : ") + std::to_string(total_updates) + 
                             " mise(s) à jour disponible(s). Tapez 'abpm update' pour les appliquer.");
             }
+            if (check_failed) return 1;
             break;
         }
 
@@ -323,10 +332,19 @@ int main(int argc, char* argv[]) {
             }
             std::vector<abpm::core::UpdateInfo> dnf_updates;
             std::vector<abpm::core::UpdateInfo> flatpak_updates;
-            dnf_updates = DnfBackend::check_updates(true);
-            flatpak_updates = FlatpakBackend::check_updates();
+            bool check_failed = false;
+            dnf_updates = DnfBackend::check_updates(true, &check_failed);
+            ProgressEmitter::emit(5, "Recherche des mises à jour Flatpak...");
+            Logger::info("Recherche des mises à jour Flatpak...");
+            flatpak_updates = FlatpakBackend::check_updates(&check_failed);
+            if (check_failed) {
+                const std::string msg = "Vérification incomplète : certaines mises à jour n'ont pas pu être recherchées.";
+                ProgressEmitter::emit_error(msg);
+                Logger::warning(msg);
+            }
 
             size_t total = dnf_updates.size() + flatpak_updates.size();
+            if (total == 0 && check_failed) return 1;
             if (total == 0) {
                 if (!ProgressEmitter::is_enabled()) {
                     Logger::success("Tous les paquets et applications sont déjà à jour !");
@@ -397,13 +415,13 @@ int main(int argc, char* argv[]) {
                 std::cout << "\n";
                 if (!dnf_ok) Logger::error("La mise à jour DNF a échoué.");
                 if (!flatpak_ok) Logger::error("La mise à jour Flatpak a échoué.");
-                if (dnf_ok && flatpak_ok && dnf_skipped == 0) {
+                if (dnf_ok && flatpak_ok && dnf_skipped == 0 && !check_failed) {
                     Logger::success("Toutes les mises à jour ont été appliquées avec succès !");
                 } else if (flatpak_ok && dnf_skipped > 0) {
                     Logger::warning("Flatpak est à jour, mais il reste " + std::to_string(dnf_skipped) + " mise(s) à jour DNF.");
                 }
             }
-            if (!dnf_ok || !flatpak_ok || dnf_skipped > 0) {
+            if (!dnf_ok || !flatpak_ok || dnf_skipped > 0 || check_failed) {
                 return 1;
             }
             break;

@@ -122,13 +122,17 @@ std::vector<PackageInfo> FlatpakBackend::search(std::string_view term) {
     return results;
 }
 
-static void collect_updates_from_installation(FlatpakInstallation* inst,
+// Renvoie false si la recherche a échoué (réseau, dépôt Flatpak illisible...)
+static bool collect_updates_from_installation(FlatpakInstallation* inst,
                                               const std::string& default_origin,
                                               std::vector<UpdateInfo>& out_updates) {
-    if (!inst) return;
+    if (!inst) return true;
     g_autoptr(GError) err = nullptr;
     g_autoptr(GPtrArray) refs = flatpak_installation_list_installed_refs_for_update(inst, nullptr, &err);
-    if (!refs) return;
+    if (!refs) {
+        Logger::error("Erreur vérification Flatpak, " + default_origin + " : " + (err ? err->message : "inconnue"));
+        return false;
+    }
 
     const char* home = std::getenv("HOME");
     std::string home_str = home ? home : "";
@@ -198,19 +202,21 @@ static void collect_updates_from_installation(FlatpakInstallation* inst,
 
         out_updates.push_back(std::move(info));
     }
+    return true;
 }
 
 
-std::vector<UpdateInfo> FlatpakBackend::check_updates() {
+std::vector<UpdateInfo> FlatpakBackend::check_updates(bool* failed) {
     std::vector<UpdateInfo> updates;
     // 1. Mises à jour système
     g_autoptr(GError) err_sys = nullptr;
     g_autoptr(FlatpakInstallation) sys_inst = flatpak_installation_new_system(nullptr, &err_sys);
-    collect_updates_from_installation(sys_inst, "flathub (system)", updates);
+    const bool sys_ok = collect_updates_from_installation(sys_inst, "flathub (system)", updates);
     // 2. Mises à jour utilisateur
     g_autoptr(GError) err_user = nullptr;
     g_autoptr(FlatpakInstallation) user_inst = flatpak_installation_new_user(nullptr, &err_user);
-    collect_updates_from_installation(user_inst, "flathub (user)", updates);
+    const bool user_ok = collect_updates_from_installation(user_inst, "flathub (user)", updates);
+    if (failed && (!sys_ok || !user_ok)) *failed = true;
     return updates;
 }
 

@@ -9,6 +9,19 @@ Version en préparation : **2026.1.12**. Le détail des corrections est dans le 
 - [ ] Faire les tests ci-dessous.
 - [ ] Publier sur Copr, puis créer le tag `v2026.1.12`. Important : l'`abpm` déjà installé garde les bugs graves.
 
+## Lenteur du rafraîchissement des dépôts (20/12/2026)
+- [x] Afficher chaque dépôt (nom, taille, durée, panne) dans le terminal et avec `--progress` ; ne plus télécharger les avis de sécurité, inutiles à `abpm`.
+- [x] Affichage vérifié sur la machine : 12 dépôts téléchargés en 4,3 s.
+- [x] Erreur `repomd.xml` quand un autre programme modifie le cache au même moment : `abpm` attend 3 s et recommence une fois. Testé sur une copie.
+- [x] Après une erreur, `check` et `update` n'annoncent plus « tout est à jour » : message « Vérification incomplète » et code de sortie 1. Les erreurs Flatpak sont affichées.
+- [x] Compilé et relancé le 20/12 : `sudo ./build/abpm check` fonctionne après `clean all`, sans erreur `repomd.xml`.
+- [x] `check` affiche la liste des mises à jour à la fin, et `check --dnf` ou `--flatpak` ne parle que de ce qui a été vérifié.
+- [ ] Compiler et vérifier ce nouvel affichage de `check`.
+- [ ] Couper le réseau, vider le cache et vérifier le message « Vérification incomplète ».
+- [ ] **Cause des 66 s non trouvée** (`sudo abpm update` du 20/12) : ce ne sont pas les dépôts en temps normal. Flatpak répond en 0,25 s le même jour. Si ça revient, regarder `journalctl -u dnf5-makecache.service`.
+- [ ] `check --json` renvoie toujours une liste vide et le code 0 en cas d'erreur : Blue Hub peut donc encore afficher « à jour ». À changer en même temps que Blue Hub.
+- [ ] Retirer le dépôt en double : `copr-arrera-blue.repo` et `_copr:copr.fedorainfracloud.org:arrera-software:arrera-blue.repo` sont le même Copr. Vérifier aussi l'image système.
+
 ## Tests en machine virtuelle
 - [ ] **Archives et AppImage :** installation et suppression avec `--system`, vraie icône d'AppImage, `abpm list --json`.
 - [ ] **Fichiers sans option :** `abpm install fichier.tar.gz`, puis un fichier et un paquet dans la même commande.

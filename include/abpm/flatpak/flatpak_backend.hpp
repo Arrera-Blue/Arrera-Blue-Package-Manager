@@ -12,7 +12,7 @@ public:
     static std::vector<core::PackageInfo> list_installed();
     static std::vector<core::PackageInfo> search(std::string_view term);
 
-    static std::vector<core::UpdateInfo> check_updates();
+    static std::vector<core::UpdateInfo> check_updates(bool* failed = nullptr);
     static bool update(const std::vector<std::string>& target_apps = {});
     static bool install(std::string_view app_name, bool assumeyes, cli::ScopeFilter scope = cli::ScopeFilter::AUTO);
     static bool install(const std::vector<std::string>& app_names, bool assumeyes, cli::ScopeFilter scope = cli::ScopeFilter::AUTO);

@@ -1,12 +1,11 @@
 #include "abpm/dnf/dnf_backend.hpp"
+#include "abpm/dnf/repo_loader.hpp"
 #include "abpm/core/logger.hpp"
 #include "abpm/core/progress_emitter.hpp"
 #include "abpm/core/categorizer.hpp"
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/repo/repo_sack.hpp>
 #include <libdnf5/repo/repo_query.hpp>
-#include <libdnf5/repo/repo_callbacks.hpp>
-#include <libdnf5/repo/download_callbacks.hpp>
 #include <libdnf5/rpm/package_query.hpp>
 #include <libdnf5/rpm/transaction_callbacks.hpp>
 #include <libdnf5/rpm/rpm_signature.hpp>
@@ -35,35 +34,6 @@ using core::ProgressEmitter;
 using core::Categorizer;
 
 namespace {
-
-// Callbacks pour le téléchargement des paquets DNF (mappé de 15% à 50%)
-class AbpmDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
-public:
-    void* add_new_download(void* user_data, const char* /*description*/, double total_to_download) override {
-        m_total_bytes += total_to_download;
-        return user_data;
-    }
-
-    int progress(void* /*user_cb_data*/, double total_to_download, double downloaded) override {
-        if (ProgressEmitter::is_enabled() && total_to_download > 0) {
-            double ratio = std::min(1.0, std::max(0.0, downloaded / total_to_download));
-            int pct = 15 + static_cast<int>(ratio * 35.0); // 15% -> 50%
-            if (pct > m_last_pct) {
-                m_last_pct = pct;
-                ProgressEmitter::emit(pct, "Téléchargement des paquets (" + std::to_string(pct) + "%)...");
-            }
-        }
-        return 0;
-    }
-
-    int end(void* /*user_cb_data*/, TransferStatus /*status*/, const char* /*msg*/) override {
-        return 0;
-    }
-
-private:
-    double m_total_bytes = 0;
-    int m_last_pct = 15;
-};
 
 // Callbacks pour la transaction RPM (mappé de 50% à 95%)
 class AbpmTransactionCallbacks : public libdnf5::rpm::TransactionCallbacks {
@@ -134,38 +104,6 @@ public:
 private:
     bool m_is_remove = false;
 };
-
-class AbpmRepoCallbacks : public libdnf5::repo::RepoCallbacks {
-public:
-    explicit AbpmRepoCallbacks(bool assumeyes) : m_assumeyes(assumeyes) {}
-
-    bool repokey_import(const libdnf5::rpm::KeyInfo & key_info) override {
-        std::string owner;
-        for (const auto& user : key_info.get_user_ids()) {
-            owner += (owner.empty() ? "" : ", ") + user;
-        }
-        Logger::warning("Nouvelle clé GPG de dépôt à importer :");
-        Logger::warning("  • Propriétaire : " + (owner.empty() ? "inconnu" : owner));
-        Logger::warning("  • Empreinte    : " + key_info.get_fingerprint());
-        Logger::warning("  • Source       : " + key_info.get_url());
-
-        if (m_assumeyes) {
-            Logger::warning("Clé acceptée automatiquement (option -y ou --progress).");
-            return true;
-        }
-        return Logger::confirm("Faites-vous confiance à cette clé ?", false);
-    }
-
-private:
-    bool m_assumeyes;
-};
-
-void setup_repo_callbacks(libdnf5::Base& base, bool assumeyes) {
-    libdnf5::repo::RepoQuery q(base);
-    for (auto& repo : q) {
-        repo->set_callbacks(std::make_unique<AbpmRepoCallbacks>(assumeyes));
-    }
-}
 
 // Vrai si une partie de la demande n'a pas pu être résolue (paquet introuvable, conflit, protection...)
 bool has_goal_problems(libdnf5::base::Transaction& transaction) {
@@ -238,14 +176,8 @@ std::vector<PackageInfo> DnfBackend::list_installed() {
 std::vector<PackageInfo> DnfBackend::search(std::string_view term) {
     std::vector<PackageInfo> results;
     try {
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-        auto repo_sack = base.get_repo_sack();
-        // Charger la configuration des dépôts système (/etc/yum.repos.d/)
-        repo_sack->create_repos_from_system_configuration();
-        // Charger les dépôts (cache local pour une recherche instantanée)
-        repo_sack->load_repos();
+        auto base_ptr = open_repositories();
+        auto& base = *base_ptr;
         libdnf5::rpm::PackageQuery query(base);
         // Recherche insensible à la casse (ICONTAINS)
         query.filter_name(std::string(term), libdnf5::sack::QueryCmp::ICONTAINS);
@@ -266,15 +198,11 @@ std::vector<PackageInfo> DnfBackend::search(std::string_view term) {
     return results;
 }
 
-std::vector<UpdateInfo> DnfBackend::check_updates(bool silent) {
+std::vector<UpdateInfo> DnfBackend::check_updates(bool silent, bool* failed) {
     std::vector<UpdateInfo> updates;
     try {
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-        auto repo_sack = base.get_repo_sack();
-        repo_sack->create_repos_from_system_configuration();
-        repo_sack->load_repos();
+        auto base_ptr = open_repositories();
+        auto& base = *base_ptr;
 
         libdnf5::Goal goal(base);
         goal.add_rpm_upgrade();
@@ -391,6 +319,7 @@ std::vector<UpdateInfo> DnfBackend::check_updates(bool silent) {
         }
     } catch (const std::exception& e) {
         Logger::error(std::string("Erreur vérification DNF : ") + e.what());
+        if (failed) *failed = true;
     }
     return updates;
 }
@@ -398,16 +327,8 @@ std::vector<UpdateInfo> DnfBackend::check_updates(bool silent) {
 
 bool DnfBackend::update(const std::vector<std::string>& target_packages, bool assumeyes) {
     try {
-        ProgressEmitter::emit(0, "Initialisation de la mise à jour DNF...");
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-
-        auto repo_sack = base.get_repo_sack();
-        repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base, assumeyes);
-        base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
-        repo_sack->load_repos();
+        auto base_ptr = open_repositories(assumeyes);
+        auto& base = *base_ptr;
 
         ProgressEmitter::emit(10, "Vérification des dépendances DNF...");
         libdnf5::Goal goal(base);
@@ -483,7 +404,9 @@ bool DnfBackend::update(const std::vector<std::string>& target_packages, bool as
         if (!ProgressEmitter::is_enabled()) {
             Logger::info("Téléchargement des paquets RPM...");
         }
+        show_package_downloads(base);
         transaction.download();
+        base.set_download_callbacks(nullptr);
 
         ProgressEmitter::emit(50, "Application des paquets système DNF...");
         if (!ProgressEmitter::is_enabled()) {
@@ -524,14 +447,8 @@ bool DnfBackend::install(const std::vector<std::string>& package_names, bool ass
     if (package_names.empty()) return true;
 
     try {
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-        auto repo_sack = base.get_repo_sack();
-        repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base, assumeyes);
-        base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
-        repo_sack->load_repos();
+        auto base_ptr = open_repositories(assumeyes);
+        auto& base = *base_ptr;
 
         // 1. Vérifier les paquets déjà installés
         std::vector<std::string> to_install;
@@ -633,7 +550,9 @@ bool DnfBackend::install(const std::vector<std::string>& package_names, bool ass
         if (!ProgressEmitter::is_enabled()) {
             Logger::info("Téléchargement des paquets...");
         }
+        show_package_downloads(base);
         transaction.download();
+        base.set_download_callbacks(nullptr);
 
         ProgressEmitter::emit(50, "Préparation de l'installation des paquets...");
         if (!ProgressEmitter::is_enabled()) {
@@ -692,12 +611,8 @@ std::vector<std::string> DnfBackend::get_available_packages(const std::vector<st
     if (names.empty()) return found;
 
     try {
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-        auto repo_sack = base.get_repo_sack();
-        repo_sack->create_repos_from_system_configuration();
-        repo_sack->load_repos();
+        auto base_ptr = open_repositories();
+        auto& base = *base_ptr;
 
         for (const auto& name : names) {
             libdnf5::rpm::PackageQuery q(base);
@@ -831,16 +746,9 @@ bool DnfBackend::install_local_rpm(const std::vector<std::string>& file_paths, b
     }
 
     try {
-        libdnf5::Base base;
-        base.load_config();
-        base.setup();
-
+        auto base_ptr = open_repositories(assumeyes);
+        auto& base = *base_ptr;
         ProgressEmitter::emit(5, "Analyse et résolution des dépendances des RPM locaux...");
-        auto repo_sack = base.get_repo_sack();
-        repo_sack->create_repos_from_system_configuration();
-        setup_repo_callbacks(base, assumeyes);
-        base.set_download_callbacks(std::make_unique<AbpmDownloadCallbacks>());
-        repo_sack->load_repos();
 
         libdnf5::Goal goal(base);
         for (const auto& canonical_path : valid_paths) {
@@ -904,7 +812,9 @@ bool DnfBackend::install_local_rpm(const std::vector<std::string>& file_paths, b
         if (!ProgressEmitter::is_enabled()) {
             Logger::info("Téléchargement des dépendances éventuelles...");
         }
+        show_package_downloads(base);
         transaction.download();
+        base.set_download_callbacks(nullptr);
 
         ProgressEmitter::emit(50, "Installation des paquets RPM...");
         if (!ProgressEmitter::is_enabled()) {

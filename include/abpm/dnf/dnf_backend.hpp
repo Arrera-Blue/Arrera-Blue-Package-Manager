@@ -12,7 +12,8 @@ public:
 
     static std::vector<core::PackageInfo> search(std::string_view term);
 
-    static std::vector<core::UpdateInfo> check_updates(bool silent = false);
+    // failed passe à true si la recherche a échoué : une liste vide ne veut alors pas dire « à jour »
+    static std::vector<core::UpdateInfo> check_updates(bool silent = false, bool* failed = nullptr);
     static bool update(const std::vector<std::string>& target_packages = {}, bool assumeyes = false);
     static bool install(std::string_view package_name, bool assumeyes);
     static bool install(const std::vector<std::string>& package_names, bool assumeyes);

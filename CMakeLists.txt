@@ -41,6 +41,7 @@ add_executable(abpm
     src/cli/cli_parser.cpp
     src/flatpak/flatpak_backend.cpp
     src/dnf/dnf_backend.cpp
+    src/dnf/repo_loader.cpp
     src/appimage/appimage_backend.cpp
     src/archive/archive_backend.cpp
     src/discover/discover_backend.cpp

@@ -41,12 +41,19 @@ Version en préparation : **2026.1.13**. Le détail des corrections est dans le 
 - [ ] Le timer n'est pas activé par une mise à jour du RPM : lancer une fois `sudo abpm config set auto-update true`.
 
 ## Blue Hub, Lynx et image système
+Le plan détaillé de Blue Hub est dans son propre `TODO.md` (étapes 1 et 5 sur 7 appliquées le 20/12/2026).
 - [ ] **Droits root dans Blue Hub :** utiliser `pkexec` seulement pour ce qui touche au système (`install`, `remove`, `update`, `repo enable/disable/add`, `clean`).
   - DNF : `pkexec /usr/bin/abpm update -y --progress --dnf`
   - Flatpak : `abpm update -y --progress --flatpak`, **sans** `pkexec`, sinon les applications de l'utilisateur ne sont pas vues.
   - Codes de `pkexec` : `126` (fenêtre fermée) et `127` (autorisation refusée).
-- [ ] **Réglages dans Blue Hub :** lire avec `abpm config list --json`, modifier avec `pkexec /usr/bin/abpm config set auto-update <true|false>` et `... auto-update-frequency <daily|weekly|monthly>`.
-- [ ] Vérifier que Blue Hub et Lynx ne passent aucune option inconnue d'`abpm` : elles sont maintenant refusées.
+- [x] **Réglages dans Blue Hub** (reste à tester dans la fenêtre) **:** lire avec `abpm config list --json`, modifier avec `pkexec /usr/bin/abpm config set auto-update <true|false>` et `... auto-update-frequency <daily|weekly|monthly>`.
+- [x] Blue Hub ne passe aucune option inconnue d'`abpm` (vérifié le 20/12/2026).
+- [ ] Vérifier la même chose dans Lynx : les options inconnues sont maintenant refusées.
+- [ ] **🔴 Image système et installateur : droits root sans mot de passe (trouvé le 20/12/2026).** Deux règles polkit de la session live restent dans `/etc/polkit-1/rules.d` après l'installation :
+  - `49-liveuser.rules` autorise tout, sans mot de passe, au groupe `wheel`.
+  - `50-calamares.rules` autorise `pkexec` à **n'importe quel compte**, même non administrateur.
+  - Corrigé le 20/12/2026 dans `arrera-release` (`installer.ks`) et `arrera-installer` (`arrera-postinstall.sh`), pour les prochaines ISO.
+  - Reste à faire : supprimer les deux fichiers sur les machines de l'équipe, contrôler une machine installée avec une ISO neuve, et vérifier `/etc/sudoers.d`.
 - [ ] **Retrait de CachyOS :** vérifier qu'il ne reste ni `arrera-cleanup-fedora-kernel.service`, ni appel à `abpm remove` sur `kernel*`, ni dépôt CachyOS activé par défaut.
 
 ## À décider
